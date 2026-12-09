@@ -1,0 +1,197 @@
+<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 标志"></p>
+
+<h1 align="center">Arke</h1>
+
+<p align="center"><b>永远不卡的 Windows 文件管理器。</b><br>
+GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
+
+<p align="center">
+  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="最新版本"></a>
+  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 星标数"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 和 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.webp">
+  <img src=".github/assets/hero.webp" alt="Arke 显示一个文件夹，带预览窗格和右键菜单">
+</picture>
+
+<div align="center">
+
+### 下载
+
+| | x64 | ARM64 |
+| --- | --- | --- |
+| **安装版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **便携版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+
+[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安装)
+
+</div>
+
+> [!IMPORTANT]
+> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 发布，[SourceForge](https://sourceforge.net/projects/arke/) 上有镜像。其他下载站都不是我经营的，上面的文件也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的文件带有木马](https://github.com/Koimsurai/Arke/issues/1034)。每个版本都附有 SHA-256 校验值可以核对；官方的 Arke 第一次启动时也不会要求管理员权限。
+
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>0.2 秒</h3>两万个文件进回收站<br><sub>文件资源管理器：47 秒</sub></td>
+    <td align="center" width="25%"><h3>0.7 秒</h3>打开十万个文件的文件夹<br><sub>文件资源管理器：2–3 秒</sub></td>
+    <td align="center" width="25%"><h3>10 秒</h3>建好 400 万个文件的索引<br><sub>Everything：21 秒</sub></td>
+    <td align="center" width="25%"><h3>0</h3>没有遥测、账号<br>和广告<br><sub>免费、开源</sub></td>
+  </tr>
+</table>
+
+## 为什么用 Arke
+
+- **不会卡住。** 列目录、排序、缩略图、搜索和文件操作全都不在界面线程上运行。离线的网络共享、十万个文件的文件夹，都不会让你滚动、打字或切换标签页时停住。
+- **什么都找得到，而且马上。** Arke 为本地磁盘维护一份文件名索引，打开时就是最新的。
+- **同时开很多文件夹也顺手。** 标签页放在竖排侧边栏里，可以存成工作区；两个窗格能同步浏览，或比较两边的内容。
+- **不乱动你的系统。** 你没要求就不会更改 Windows（[会改动什么、怎么还原](docs/system-changes.md)，英文）。其他程序的 Shell 扩展在独立进程里运行，出问题的扩展不会让 Arke 崩溃。
+
+如果 Arke 对你有帮助，在 GitHub 点个 ⭐，能让更多人找到它。
+
+## 功能
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/layout-editor-dark.webp"><img src=".github/assets/layout-editor.webp" alt="把工具栏的删除按钮拖进布局编辑器的垃圾桶"></picture><br><b>布局编辑器</b><br>直接在窗口上拖动工具栏的按钮和侧边栏的区块，用不到的可以隐藏。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/photos-dark.webp"><img src=".github/assets/photos.webp" alt="滚动浏览照片视图，旁边标出月份和年份"></picture><br><b>照片视图</b><br>照片按原本的长宽比排列，不裁切，旁边标出月份和年份。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/split-view-dark.webp"><img src=".github/assets/split-view.webp" alt="分成左右两个窗格的标签页，左边详细信息、右边图标"></picture><br><b>拆分视图</b><br>一个标签页里放两个窗格，同步浏览或比较两边的内容。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="快速预览 Markdown 文件"></picture><br><b>快速预览</b><br>按空格键就能查看图片、相机 RAW 文件、PDF、Office、Markdown、代码、压缩包、视频和音频。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke 的右键菜单"></picture><br><b>快速的右键菜单</b><br>Arke 自己的菜单；完整的 Windows 菜单也只差一次点击。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="浅色与深色的主题和强调色设置"></picture><br><b>自己的配色</b><br>浅色、深色、深灰三种主题，可以换强调色、背景色调或背景图片。</td>
+  </tr>
+</table>
+
+- **搜索**：边打边找，范围可以是文件夹或整台电脑，能按类型、大小、日期筛选，也能搜索文件内容（[搜索语法](docs/search.md)，英文）。
+- **文件操作**：任务会排队、可以暂停，能撤销和重做；批量重命名；用暂存架收集文件。
+- **位置**：网络共享离线时马上告诉你，也支持 OneDrive 状态、手机、SFTP 和 WebDAV（实验性），以及 zip、7z、tar、RAR 压缩包。
+- **Windows 集成**：可以选择让文件夹改用 Arke 打开；启动器和脚本也能跟它交互（[集成说明](docs/integration.md)，英文）。
+- **键盘与屏幕阅读器**：所有操作都能用键盘完成，快捷键都能更改（[键盘指南](docs/keyboard.md)，英文）；支持屏幕阅读器，已用 NVDA 检查过。
+
+[完整功能](docs/features.md)（英文）· [更新日志](CHANGELOG.zh-CN.md)
+
+## 性能
+
+<p align="center"><img src=".github/assets/responsive.gif" alt="Arke 打开十万个文件的文件夹，同时滚动、重新排序、筛选；接着连接离线的服务器，一秒内就给出提示，浏览则照常进行（真实速度）"></p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/search-compare.gif" alt="在文件资源管理器、Files、Arke 中搜索整个 C 盘里的一个文件（3 倍速，计时器是真实秒数）"><br>在文件资源管理器、Files 和 Arke 中查找 C 盘里的一个文件</td>
+    <td width="50%" valign="top"><img src=".github/assets/delete-compare.gif" alt="把同一个 2 万个文件（2.48 GB）的文件夹删除到回收站：Arke 0.2 秒，文件资源管理器 47.3 秒，最后再从回收站还原（5 倍速，计时器是真实秒数）"><br>用 Arke 和文件资源管理器把两万个文件删除到回收站</td>
+  </tr>
+</table>
+
+| | Arke | 对照 |
+| --- | --- | --- |
+| 从零建好全盘索引（约 400 万个文件） | 约 10 秒，建完后约占 130 MB 内存 | Everything 1.4.1：21 秒，约 400 MB |
+| 在整个 C 盘找一个文件 | 边打字边出结果 | Files 4.3：约 26 秒 · 文件资源管理器：30 秒后仍没有结果* |
+| 打开一个有 10 万个文件的文件夹 | 约 0.7 秒，128 MB | File Pilot 0.8.5：1.0–1.4 秒，563 MB · 文件资源管理器：2–3 秒 |
+| 把 2 万个文件（2.48 GB）删除到回收站 | 0.2 秒 | 文件资源管理器：47.3 秒 |
+
+\* 文件放在 Windows Search 没有建立索引的位置；在有索引的文件夹里，文件资源管理器会快很多。
+[测量方式](docs/benchmarks.md)（英文）
+
+## 安装
+
+两种下载是同一个 Arke，功能和更新方式都一样：
+
+- **安装版**：添加到开始菜单和“设置 › 应用”。装给自己的账户不需要管理员批准，也可以装给所有用户。
+- **便携版**：只有一个 exe，放在哪个文件夹都能运行。要删除就用 设置 › 关于与更新 › **从这台电脑卸载 Arke**。
+
+用 [Scoop](https://scoop.sh) 安装，之后也由它负责更新：
+
+```bash
+scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
+scoop install arke/arke
+```
+
+Arke 大约每小时向 GitHub 检查一次新版本，而且只安装用自己密钥签名过的文件。exe 没有 Windows 的代码签名，第一次运行时 SmartScreen 可能会让你确认。
+
+## 常见问题
+
+<details>
+<summary><b>AGPL 对我有影响吗？我只是在家里或公司里用。</b></summary>
+
+没有。许可证只在你分发修改过的 Arke（或通过网络提供它）时才有义务；单纯使用，包括在公司内部使用，都没有任何义务。
+
+</details>
+
+<details>
+<summary><b>它会改动我的系统吗？怎么移除？</b></summary>
+
+你不要求就不会。安装程序、可选的搜索服务和可选的“用 Arke 打开文件夹”设置会写注册表，移除或关掉时都会还原。每个注册表项和文件都列在 [What Arke changes on your system](docs/system-changes.md)（英文）。用 设置 › 关于与更新 › **从这台电脑卸载 Arke** 就能全部移除。
+
+</details>
+
+<details>
+<summary><b>为什么 SmartScreen 或杀毒软件会警告？</b></summary>
+
+exe 没有代码签名，新的未签名 exe 在 SmartScreen 那里没有信誉。每个版本都附 SHA-256 校验值和 VirusTotal 扫描结果；`gh attestation verify arke-<版本>.exe -R Koimsurai/Arke` 可以确认 exe 是由这个仓库的发布流程构建的，你也可以从源代码自己编译。
+
+有些杀毒软件会拦截每个新版本，直到你允许为止。如果更新后新版本被拦截，Arke 会换回你原来的版本并告诉你；允许 `arke.exe` 后再更新一次即可。
+
+</details>
+
+<details>
+<summary><b>会有 Linux 或 macOS 版吗？</b></summary>
+
+暂时没有。`crates/core` 大部分和平台无关，但让 Arke 在 Windows 上这么快的部分（MFT 索引、Shell 集成）都是 Windows 专用的。需要的话欢迎开 issue 说说你想要什么。
+
+</details>
+
+## Arke 不会做的事
+
+这些需求经常被提出，答案也已经确定；[原因和替代做法](docs/what-arke-wont-do.md)（英文）。
+
+- **在 Arke 里运行的插件。** 其他程序通过[集成 API](docs/integration.md)（英文）与它配合。
+- **把代码放进其他程序**，例如替换它们的“打开”和“保存”对话框。
+- **自己以管理员身份运行。** 只有需要权限的那项操作才会询问。
+- **为单个程序做专门支持。**
+- **你没要求的网络连接**，或遥测。
+- **网页浏览器**。
+- **每个偏好都有设置**，或**任何让 Arke 变慢的东西**。
+- **Pull request**，大约到 1.0 才会开放。
+
+## 反馈
+
+**设置 › 关于与更新 › 反馈问题** 会填好版本信息、主要设置和最近的日志，账户、计算机、服务器和文件名都会先去掉。如果 Arke 打不开，日志文件在 `%LOCALAPPDATA%\Arke\arke.log`。想法和翻译用词的指正也欢迎提交 [issue](https://github.com/Koimsurai/Arke/issues)。
+
+## 从源代码编译
+
+需要 Windows 10 或 11、MSVC 生成工具和 rustup。
+
+```bash
+cargo arke                     # run
+cargo nextest run --workspace  # tests
+```
+
+开发约定和发版流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，代码结构见 [docs/architecture.md](docs/architecture.md)（均为英文）。
+
+## 代码签名政策
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/)（由 SignPath.io 免费提供代码签名，证书由 SignPath Foundation 颁发）。提交、审查与批准：[Koimsurai](https://github.com/Koimsurai)。只有本仓库的 GitHub Actions 发版流程从 tag 构建出的 exe 会被签名，并且每个版本签名前都经过人工批准。
+
+## 隐私
+
+Arke 不会收集或发送任何关于你或你的文件的数据。它只会在这些时候联网：到 GitHub 检查新版本（可以关闭）、下载新版，以及连接到你自己打开的网络位置（[详细说明](docs/system-changes.md#network-access)，英文）。
+
+## 致谢
+
+Arke 基于 Zed 编辑器的界面框架 [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui)。搜索语法参考了 [Everything](https://www.voidtools.com/)，外观深受 [Files](https://files.community/) 影响，标签页侧边栏则致敬了 Arc 浏览器。感谢 [LINUX DO](https://linux.do) 社区。
+
+Arke 登上了[阮一峰《科技爱好者周刊》第 420 期](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)，也收录在 [awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui) 和 [AlternativeTo](https://alternativeto.net/software/arke/about/)。
+
+名字来自希腊神话：Arke 是 Iris 的双胞胎姐妹，两人都是长着翅膀的信使。
+
+## 许可证
+
+[AGPL-3.0](LICENSE)。第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，依赖项的许可证文本见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
