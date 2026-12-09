@@ -283,19 +283,8 @@ fn common_dir(git: &Path) -> PathBuf {
 }
 
 fn main() {
-    // Arke runs on Windows only for now: say so up front. On other systems the platform layer is
-    // stand-ins that answer "unsupported" (`platform/unported.rs`), enough for CI to check that
-    // shared code builds there, not for an app that works. `ARKE_UNPORTED=1` builds it anyway.
-    println!("cargo:rerun-if-env-changed=ARKE_UNPORTED");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
-        && std::env::var_os("ARKE_UNPORTED").is_none()
-    {
-        println!(
-            "cargo::error=Arke builds for Windows only for now. See \"Will there be a Linux or \
-             macOS version?\" in the README: https://github.com/Koimsurai/Arke#faq"
-        );
-        return;
-    }
+    // Linux is the target here: the platform layer has its own module (`platform/linux.rs`), and
+    // `platform/unported.rs` stays for macOS. No Windows-only stop any more.
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
     let version = env_or("ARKE_VERSION", || {
         std::env::var("CARGO_PKG_VERSION").unwrap_or_default()

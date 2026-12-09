@@ -3,6 +3,7 @@
 
 use std::process::ExitCode;
 
+#[cfg(windows)]
 fn main() -> ExitCode {
     // `args_os`: `std::env::args` panics on an argument that isn't valid Unicode.
     arke_indexd::cli::run(
@@ -12,4 +13,10 @@ fn main() -> ExitCode {
             .collect(),
         None,
     )
+}
+
+/// Nothing to index outside Windows (the service reads the NTFS MFT).
+#[cfg(not(windows))]
+fn main() -> ExitCode {
+    ExitCode::SUCCESS
 }

@@ -3,4 +3,5 @@
 channel = "1.100.0"
 profile = "default"
 components = ["rustfmt", "clippy", "rust-src", "rust-analyzer"]
-targets = ["x86_64-pc-windows-msvc"]
+# Le portage Linux n'a plus besoin de la cible Windows ; l'ajouter à la main pour builder
+# l'ancienne version : `rustup target add x86_64-pc-windows-msvc`.
