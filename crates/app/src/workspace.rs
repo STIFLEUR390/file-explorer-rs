@@ -783,7 +783,10 @@ impl Workspace {
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\"), PathBuf::from)
+    crate::platform::paths::home_dir().unwrap_or_else(|| {
+        // No profile folder to go to: the root of the system drive.
+        PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" })
+    })
 }
 
 /// Window drag area (the system handles double click to maximize); right click opens Arke's window menu.

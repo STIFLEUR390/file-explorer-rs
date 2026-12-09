@@ -307,8 +307,13 @@ fn real_on_disk(path: &Path) -> Option<u64> {
 }
 
 #[cfg(not(windows))]
-fn real_on_disk(_path: &Path) -> Option<u64> {
-    None
+fn real_on_disk(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt as _;
+    // `symlink_metadata`: a link's own blocks, not the target's. Sparse files report what they
+    // really take, which is the point of this figure.
+    std::fs::symlink_metadata(path)
+        .ok()
+        .map(|meta| meta.blocks() * 512)
 }
 
 fn count_with(total: &mut Usage, entry: &Entry, on_disk: u64) {

@@ -21,17 +21,51 @@ use crate::assets::Icon;
 
 // --- Type ---
 
-/// Default UI font.
+/// Default UI font on Windows.
+#[cfg(windows)]
 pub const DEFAULT_UI_FONT: &str = "Segoe UI Variable Text";
+/// Fallback font name when fontconfig can't answer (Debian, Fedora and most desktops ship it).
+#[cfg(not(windows))]
+pub const DEFAULT_UI_FONT: &str = "DejaVu Sans";
 
 /// User-selected UI font (`None` if unchanged).
 static FONT: parking_lot::RwLock<Option<gpui::SharedString>> = parking_lot::RwLock::new(None);
+
+/// The desktop's UI font: Segoe UI on Windows, and elsewhere the family fontconfig answers for
+/// `sans-serif`, so Arke looks like the rest of the desktop instead of asking for a Windows-only
+/// name. Resolved once.
+#[cfg(not(windows))]
+fn default_font() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| {
+        std::process::Command::new("fc-match")
+            .args(["-f", "%{family}", "sans-serif"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+            // fontconfig answers a comma-separated list: the first family is the match.
+            .map(|names| names.split(',').next().unwrap_or_default().trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| DEFAULT_UI_FONT.to_owned())
+    })
+}
+
+#[cfg(windows)]
+fn default_font() -> &'static str {
+    DEFAULT_UI_FONT
+}
+
+/// The font the UI uses when the user hasn't chosen one (shown as the default in Settings).
+pub fn default_ui_font() -> gpui::SharedString {
+    default_font().into()
+}
 
 /// UI font.
 pub(crate) fn ui_font() -> gpui::SharedString {
     FONT.read()
         .clone()
-        .unwrap_or_else(|| DEFAULT_UI_FONT.into())
+        .unwrap_or_else(|| default_ui_font())
 }
 
 /// Sets the UI font (empty string means default). Returns whether it changed.

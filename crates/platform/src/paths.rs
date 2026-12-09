@@ -27,6 +27,16 @@ use std::sync::OnceLock;
 /// The folder name under each root.
 pub const APP_DIR: &str = "Arke";
 
+/// The user's own folder: `%USERPROFILE%` on Windows, `$HOME` elsewhere. `None` when the
+/// variable isn't set.
+pub fn home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let name = "USERPROFILE";
+    #[cfg(not(windows))]
+    let name = "HOME";
+    std::env::var_os(name).map(PathBuf::from)
+}
+
 /// `%APPDATA%` itself (the roaming profile), for what lives outside Arke's folder, like the
 /// Start menu shortcuts.
 pub fn roaming_root() -> Option<PathBuf> {

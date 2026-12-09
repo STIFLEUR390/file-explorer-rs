@@ -44,7 +44,7 @@ fn rank_signals(
         std::sync::OnceLock::new();
     let (home, system) = FOLDERS.get_or_init(|| {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
-        let home = var("USERPROFILE");
+        let home = crate::platform::paths::home_dir();
         let mut system: Vec<PathBuf> = [
             "SystemRoot",
             "ProgramFiles",
