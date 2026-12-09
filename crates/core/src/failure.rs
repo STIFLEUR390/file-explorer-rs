@@ -160,6 +160,9 @@ pub const fn from_hresult(hr: i32) -> FailReason {
 /// Reason for an I/O error.
 #[must_use]
 pub fn from_io(e: &std::io::Error) -> FailReason {
+    // On Windows the raw code says more than `kind()` does (see `from_win32`); elsewhere the raw
+    // code is an errno, which those Windows numbers don't describe.
+    #[cfg(windows)]
     if let Some(code) = e.raw_os_error() {
         return from_win32(code.cast_unsigned());
     }

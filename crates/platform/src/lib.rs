@@ -31,6 +31,8 @@ pub mod tray;
 pub mod types;
 #[cfg(windows)]
 pub mod windows;
+#[cfg(target_os = "linux")]
+pub mod linux;
 
 /// Starts a named thread for `f`; a thread that can't be started is logged, and `f` dropped.
 pub fn spawn_thread(name: &str, f: impl FnOnce() + Send + 'static) {

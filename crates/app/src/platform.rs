@@ -37,11 +37,15 @@ pub(crate) mod tray;
 pub(crate) use arke_platform::{disc, error, menu_handler, paths, shell_new, types};
 #[cfg(not(windows))]
 mod unported;
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
 #[cfg(windows)]
 pub(crate) mod windows;
 
 /// The operating system's [`crate::shell::Shell`].
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub(crate) use linux::SystemShell;
+#[cfg(all(not(windows), not(target_os = "linux")))]
 pub(crate) use unported::SystemShell;
 #[cfg(windows)]
 pub(crate) use windows::WinShell as SystemShell;

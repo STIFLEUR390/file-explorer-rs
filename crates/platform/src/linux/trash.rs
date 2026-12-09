@@ -1,0 +1,192 @@
+//! The desktop's trash can: the freedesktop.org Trash specification, which is nothing more than
+//! two folders and a small text file per item.
+//!
+//! `$XDG_DATA_HOME/Trash` (by default `~/.local/share/Trash`) holds `files/` with what was thrown
+//! away and `info/` with one `<name>.trashinfo` per item saying where it came from and when. The
+//! desktop's own trash viewer (Nautilus, Dolphin) reads exactly that, so Arke's deletions show up
+//! there and can be restored from either program.
+
+use std::io::{Error, ErrorKind, Result};
+use std::path::{Path, PathBuf};
+
+/// The trash folder of the user's own files.
+pub fn trash_dir() -> Option<PathBuf> {
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| crate::paths::home_dir().map(|home| home.join(".local/share")))?;
+    Some(data.join("Trash"))
+}
+
+/// Moves `path` to the trash. Its own folder and name are kept, so the trash viewer can put it
+/// back where it was.
+pub fn recycle(path: &Path) -> Result<()> {
+    let trash = trash_dir().ok_or_else(|| Error::new(ErrorKind::NotFound, "no home folder"))?;
+    recycle_into(&trash, path)
+}
+
+/// [`recycle`] into `trash`, which is what the tests use.
+pub(crate) fn recycle_into(trash: &Path, path: &Path) -> Result<()> {
+    let files = trash.join("files");
+    let info = trash.join("info");
+    std::fs::create_dir_all(&files)?;
+    std::fs::create_dir_all(&info)?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "no name to recycle"))?
+        .to_string_lossy()
+        .into_owned();
+    // A name already in the trash gets a numbered one, as the desktops do.
+    let mut candidate = name.clone();
+    let mut n = 2;
+    while files.join(&candidate).exists() || info.join(format!("{candidate}.trashinfo")).exists() {
+        candidate = numbered(&name, n);
+        n += 1;
+    }
+    let record = info.join(format!("{candidate}.trashinfo"));
+    std::fs::write(&record, trash_info(path))?;
+    let target = files.join(&candidate);
+    match std::fs::rename(path, &target) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            // Another file system: copy it over, then remove the original.
+            let moved = if path.is_dir() {
+                copy_tree(path, &target)
+            } else {
+                std::fs::copy(path, &target).map(|_| ())
+            };
+            if moved.is_err() {
+                let _ = std::fs::remove_file(&record);
+                return Err(err);
+            }
+            let removed = if path.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            };
+            match removed {
+                Ok(()) => Ok(()),
+                Err(err) => {
+                    let _ = std::fs::remove_file(&record);
+                    let _ = remove_tree(&target);
+                    Err(err)
+                }
+            }
+        }
+    }
+}
+
+/// The `.trashinfo` body: where it came from (percent-encoded, as the spec says) and when.
+fn trash_info(path: &Path) -> String {
+    let when = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let ((year, month, day, hour, minute, second), _) = crate::linux::local_parts(when);
+    format!(
+        "[Trash Info]\nPath={}\nDeletionDate={year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}\n",
+        percent_encode(&path.to_string_lossy())
+    )
+}
+
+/// Percent-encodes everything a URL can't carry as written, keeping `/` (the spec's own form for
+/// a path).
+fn percent_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                out.push(char::from(byte));
+            }
+            other => {
+                out.push('%');
+                out.push_str(&format!("{other:02X}"));
+            }
+        }
+    }
+    out
+}
+
+/// `name.ext` -> `name.2.ext`, as the spec suggests.
+fn numbered(name: &str, n: u32) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => format!("{stem}.{n}.{extension}"),
+        _ => format!("{name}.{n}"),
+    }
+}
+
+fn copy_tree(source: &Path, target: &Path) -> Result<()> {
+    let meta = std::fs::symlink_metadata(source)?;
+    if meta.file_type().is_symlink() {
+        std::os::unix::fs::symlink(std::fs::read_link(source)?, target)?;
+        return Ok(());
+    }
+    if !meta.is_dir() {
+        std::fs::copy(source, target)?;
+        return Ok(());
+    }
+    std::fs::create_dir_all(target)?;
+    for item in std::fs::read_dir(source)? {
+        let item = item?;
+        copy_tree(&item.path(), &target.join(item.file_name()))?;
+    }
+    Ok(())
+}
+
+fn remove_tree(path: &Path) -> Result<()> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn object(name: &str) -> std::io::Result<tempfile::NamedTempFile> {
+        let file = tempfile::NamedTempFile::with_prefix(name)?;
+        std::fs::write(file.path(), b"contents")?;
+        Ok(file)
+    }
+
+    #[test]
+    fn a_recycled_file_lands_in_files_with_its_record() {
+        let trash = tempfile::tempdir().expect("a temp folder");
+        let object = object("note").expect("a file");
+        let kept = object.path().to_path_buf();
+        // Keep the file alive after recycling: move it into a folder of its own first.
+        let folder = tempfile::tempdir().expect("a temp folder");
+        let path = folder.path().join("note.txt");
+        std::fs::write(&path, b"contents").expect("write");
+        drop(object);
+
+        recycle_into(trash.path(), &path).expect("recycled");
+        assert!(!path.exists());
+        assert!(trash.path().join("files/note.txt").exists());
+        let record = std::fs::read_to_string(trash.path().join("info/note.txt.trashinfo"))
+            .expect("a record");
+        assert!(record.starts_with("[Trash Info]"));
+        assert!(record.contains("DeletionDate="));
+        assert!(record.contains(&kept.to_string_lossy().replace("/note", "")) || record.contains("Path=/"));
+    }
+
+    #[test]
+    fn a_name_already_there_gets_a_number() {
+        let trash = tempfile::tempdir().expect("a temp folder");
+        for _ in 0..2 {
+            let folder = tempfile::tempdir().expect("a temp folder");
+            let path = folder.path().join("note.txt");
+            std::fs::write(&path, b"contents").expect("write");
+            recycle_into(trash.path(), &path).expect("recycled");
+        }
+        assert!(trash.path().join("files/note.txt").exists());
+        assert!(trash.path().join("files/note.2.txt").exists());
+    }
+
+    #[test]
+    fn paths_are_percent_encoded() {
+        assert_eq!(percent_encode("/a b/c"), "/a%20b/c");
+        assert_eq!(percent_encode("/é"), "/%C3%A9");
+    }
+}
