@@ -17,7 +17,7 @@ RUSTUP_TOOLCHAIN=stable cargo check -p arke-app
 codegraph explore "<symbole>"
 
 # Bibliothèques système nécessaires (Fedora)
-sudo dnf install vulkan-loader-devel wayland-devel libxkbcommon-devel \
+sudo dnf install vulkan-loader-devel wayland-devel libxkbcommon-devel libxkbcommon-x11-devel \
   libX11-devel libxcb-devel fontconfig-devel alsa-lib-devel openssl-devel libzstd-devel
 
 # Debian/Ubuntu (liste de la CI)
