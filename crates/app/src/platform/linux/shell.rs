@@ -106,8 +106,26 @@ impl Shell for LinuxShell {
     }
 
     fn file_op(&self, op: &FileOp, _owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
+        self.file_op_undoable(op, None).0
+    }
+
+    /// The same, also returning how to undo it: what the app's Ctrl+Z replays.
+    fn file_op_undoable(
+        &self,
+        op: &FileOp,
+        _owner: Option<WindowRef>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         self.run(&SettledOp::unchecked(op.clone()), &Arc::new(OpProgress::default()))
-            .0
+    }
+
+    /// Runs with the app's own progress sink, so its progress center draws the work.
+    fn file_op_tracked(
+        &self,
+        op: &FileOp,
+        _owner: Option<WindowRef>,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        self.run(&SettledOp::unchecked(op.clone()), progress)
     }
 
     fn file_op_settled(
