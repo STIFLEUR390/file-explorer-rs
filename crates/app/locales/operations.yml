@@ -1472,17 +1472,17 @@ undo.missing:
   ru: "Не удается отменить: %{name} больше нет на месте"
   fr: "Impossible d'annuler : %{name} n'est plus là"
   ko: "실행 취소할 수 없습니다. %{name}이(가) 더 이상 없습니다"
-undo.unsupported:
-  en: "Undo isn't available here"
-  zh-TW: "這裡不能復原"
-  zh-CN: "此处无法撤销"
-  de: Rückgängig ist hier nicht verfügbar
-  es: Deshacer no está disponible aquí
-  pt-BR: Desfazer não está disponível aqui
-  ja: ここでは元に戻せません
-  ru: "Отмена здесь недоступна"
-  fr: "L'annulation n'est pas disponible ici"
-  ko: "여기에서는 실행 취소를 사용할 수 없습니다"
+error.unsupported:
+  en: This action isn't available on this system
+  zh-TW: 此系統不支援此動作
+  zh-CN: 此系统不支持此操作
+  de: Diese Aktion ist auf diesem System nicht verfügbar
+  es: Esta acción no está disponible en este sistema
+  pt-BR: Esta ação não está disponível neste sistema
+  ja: このシステムではこの操作を実行できません
+  ru: "Это действие недоступно в этой системе"
+  fr: "Cette action n'est pas disponible sur ce système"
+  ko: "이 시스템에서는 이 작업을 사용할 수 없습니다"
 op.undo:
   en: Undo
   zh-TW: 復原

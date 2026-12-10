@@ -98,6 +98,8 @@ impl Shell for LinuxShell {
         // the process was started in, so it takes no option at all.
         const TERMINALS: &[(&str, Option<&str>)] = &[
             ("xdg-terminal-exec", None),
+            // Ghostty inherits the folder it was started in, like xdg-terminal-exec.
+            ("ghostty", None),
             ("gnome-terminal", Some("--working-directory")),
             ("kgx", Some("--working-directory")),
             ("konsole", Some("--workdir")),

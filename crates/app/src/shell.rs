@@ -153,7 +153,7 @@ pub(crate) enum ShellError {
     #[error("{}", t!("error.opens_with_arke"))]
     OpensWithArke,
     /// Not available on this shell (default trait implementations).
-    #[error("{}", t!("undo.unsupported"))]
+    #[error("{}", t!("error.unsupported"))]
     Unsupported,
     /// A required environment variable (named) is not set.
     #[error("{0}")]
