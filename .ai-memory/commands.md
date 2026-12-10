@@ -10,7 +10,7 @@ cargo run -p arke-app --bin arke   # ou : cargo arke
 # Lint du workspace (clippy, -D warnings)
 cargo lint
 
-# Si la toolchain épinglée est cassée
+# si rustup se re-synchronise à chaque commande
 RUSTUP_TOOLCHAIN=stable cargo check -p arke-app
 
 # Chercher un symbole / une question de code

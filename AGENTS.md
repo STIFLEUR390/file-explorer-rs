@@ -81,8 +81,8 @@ Périmètre validé : **MVP = phases 0 à 2**. Les phases 3 à 5 ne démarrent q
 - Vérification minimale : `cargo check --workspace` sur Linux (passe ; `arke-indexd` est vide hors
   Windows). `cargo test -p arke-platform linux::` couvre la couche OS. `--all-targets` échoue
   encore : la suite de tests d'`arke-app` est écrite pour la couche Windows (voir #23).
-- Lancer l'app : `LIBRARY_PATH=/tmp/opencode/xkblib cargo build --bin arke` puis
-  `./target/debug/arke` (la symlink évite `libxkbcommon-x11-devel` manquant).
+- Lancer l'app : `cargo build --bin arke` puis `./target/debug/arke`. Les bibliothèques système
+  nécessaires sont listées dans `.ai-memory/commands.md` (`libxkbcommon-x11-devel` incluse).
 - Ne pas réintroduire de dépendance à `windows`/`windows-core` hors `#[cfg(windows)]`.
 
 ## Ce qui restera en doublure Linux (assumé)

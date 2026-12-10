@@ -59,5 +59,5 @@ dont le parent listé est déjà sur le même `source`.
 ## `rust-lld: unable to find library -lxkbcommon-x11`
 
 `libxkbcommon-x11` (runtime) est installé mais pas `libxkbcommon-x11-devel`, qui fournit la symlink
-`.so`. Installer le paquet, ou lancer le build avec
-`LIBRARY_PATH=/tmp/opencode/xkblib` après y avoir créé la symlink.
+`.so`. **Résolu sur cette machine** : `sudo dnf install libxkbcommon-x11-devel` ; le build passe
+ensuite sans variable d'environnement.
