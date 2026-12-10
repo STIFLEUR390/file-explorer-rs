@@ -16,6 +16,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::bench::BenchMode;
 
 /// How long the resident process waits for the window to open before replying failure so the sender
@@ -37,6 +39,7 @@ pub(crate) use crate::platform::sys::{
 pub(crate) const NEW_WINDOW_ARG: &str = "--new-window";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct OpenRequest {
     pub(crate) path: Option<PathBuf>,
     pub(crate) bench: Option<BenchMode>,
@@ -51,7 +54,7 @@ pub(crate) struct OpenRequest {
 }
 
 /// A page Arke shows instead of a folder.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Page {
     Home,
     RecycleBin,
@@ -66,7 +69,7 @@ impl Page {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Request {
     Open(OpenRequest),
     /// Select these items in the window showing their folder ("Show in folder" arrives after the
@@ -88,7 +91,7 @@ pub(crate) enum Request {
 pub(crate) const QUITS_LATER: u8 = 2;
 
 /// What the resident process answers a request with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Reply {
     /// Handled or not (every request but [`Request::Api`])
     Status(bool),

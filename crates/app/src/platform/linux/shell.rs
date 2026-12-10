@@ -240,10 +240,19 @@ impl Shell for LinuxShell {
 
     fn release_shell_menu(&self, _session: u64) {}
 
-    /// An icon from the desktop's icon theme by file type; the theme icons stay until the
-    /// freedesktop lookup lands (#30).
-    fn file_icon(&self, _path: &Path, _size: u32) -> Option<arke_core::thumbs::Thumbnail> {
-        None
+    /// The desktop's own icon for the file's type, from its icon theme, so a PDF looks like a PDF
+    /// here as it does in the file manager next to it.
+    fn file_icon(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        let bytes = arke_platform::linux::icons::icon_png(path, draw_size(size))?;
+        arke_core::thumbs::decode_thumbnail(&bytes, draw_size(size)).ok()
+    }
+
+    /// The same lookup from an extension alone, which is what the app asks first.
+    fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        let name = format!("x.{ext}");
+        let mime = arke_platform::linux::icons::mime_of(Path::new(&name))?;
+        let bytes = arke_platform::linux::icons::png_for_mime(mime, draw_size(px))?;
+        arke_core::thumbs::decode_thumbnail(&bytes, draw_size(px)).ok()
     }
 
     /// Opens the desktop's file manager on the item, selected: the freedesktop `FileManager1`
@@ -606,6 +615,11 @@ fn rename_into(path: &Path, new_name: &str) -> std::io::Result<PathBuf> {
     let target = path.parent().unwrap_or_else(|| Path::new("")).join(new_name);
     std::fs::rename(path, &target)?;
     Ok(target)
+}
+
+/// The size an icon is drawn at, when the caller wants the largest one.
+const fn draw_size(size: u32) -> u32 {
+    if size == 0 { 256 } else { size }
 }
 
 /// `path` as a `file://` URI, which is what the desktop interfaces take.

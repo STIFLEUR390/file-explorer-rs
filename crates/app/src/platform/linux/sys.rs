@@ -169,6 +169,178 @@ fn mount_table() -> String {
         .join("\n")
 }
 
+
+// ─── Single instance: one Unix socket, one JSON message per connection
+//
+// The Windows build passes these requests over a named pipe in NUL-separated UTF-16 fields. A
+// socket has no such format to keep, so the same `Request`/`Reply` types go as JSON: readable in
+// a log, and no shared encoder to keep in step with the Windows one.
+
+use std::io::{Read as _, Write as _};
+use std::time::Duration;
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Instant;
+
+use crate::instance::{Asked, Quit, Reply, Request, SendOutcome};
+
+/// The resident Arke's listening socket, held while it serves.
+pub(crate) struct Listener {
+    socket: UnixListener,
+    path: PathBuf,
+}
+
+/// Where the resident Arke listens: the user's runtime folder when there is one, `/tmp` otherwise
+/// (with the user's id in the name, since `/tmp` is shared).
+fn socket_path() -> PathBuf {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    // SAFETY: plain syscall, no memory is touched.
+    let uid = unsafe { libc::geteuid() };
+    dir.join(format!("arke-{uid}.sock"))
+}
+
+/// Whether this process bound the socket, so quitting takes it away.
+static WE_LISTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Becomes the resident Arke, `None` when another one answers already.
+pub(crate) fn listen() -> Option<Listener> {
+    let path = socket_path();
+    if path.exists() {
+        // A socket file left by a process that died is stale: connecting tells the two apart.
+        if UnixStream::connect(&path).is_ok() {
+            return None;
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+    let socket = UnixListener::bind(&path).ok()?;
+    // Only this user may send requests through it.
+    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    WE_LISTEN.store(true, std::sync::atomic::Ordering::Relaxed);
+    Some(Listener { socket, path })
+}
+
+/// Serves requests as the resident Arke, one thread per connection (each waits on the UI thread).
+pub(crate) fn serve<R: Into<Reply>>(
+    listener: Listener,
+    handler: impl Fn(Request) -> R + Send + Sync + 'static,
+) {
+    let handler = std::sync::Arc::new(handler);
+    arke_platform::spawn_thread("instance", move || {
+        for stream in listener.socket.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            let handler = std::sync::Arc::clone(&handler);
+            arke_platform::spawn_thread("instance-call", move || {
+                let Some(request) = read_request(&mut stream) else {
+                    return;
+                };
+                let reply: Reply = handler(request).into();
+                let body = serde_json::to_vec(&reply).unwrap_or_default();
+                let _ = stream.write_all(&body);
+                let _ = stream.flush();
+            });
+        }
+        let _ = std::fs::remove_file(&listener.path);
+    });
+}
+
+/// Hands `request` to the resident Arke.
+pub(crate) fn send(req: &Request, timeout: Duration) -> SendOutcome {
+    match exchange(req, timeout) {
+        Ok(Reply::Status(true) | Reply::Data(_)) => SendOutcome::Delivered,
+        Ok(Reply::Status(false)) => SendOutcome::Failed,
+        Err(Link::NoServer) => SendOutcome::NoServer,
+        Err(Link::Failed) => SendOutcome::Failed,
+    }
+}
+
+/// Asks the resident Arke an integration API request (`arke --api`).
+pub(crate) fn ask(json: &str, timeout: Duration) -> Asked {
+    match exchange(&Request::Api(json.to_owned()), timeout) {
+        Ok(Reply::Data(bytes)) => Asked::Replied(bytes),
+        Ok(Reply::Status(_)) => Asked::Failed,
+        Err(Link::NoServer) => Asked::NoServer,
+        Err(Link::Failed) => Asked::Failed,
+    }
+}
+
+/// Whether a resident Arke answers.
+pub(crate) fn resident_exists() -> bool {
+    UnixStream::connect(socket_path()).is_ok()
+}
+
+/// Asks the resident Arke running `exe` to quit, waiting up to `timeout` for it to go. The
+/// resident here is always this program (`OtherCopy` is a Windows notion: another copy's exe can
+/// hold the pipe), so it is never reported.
+pub(crate) fn quit_resident_of(_exe: &Path, timeout: Duration) -> Quit {
+    match exchange(&Request::Quit, timeout) {
+        // Nothing answers: nothing to quit.
+        Err(Link::NoServer) => Quit::Gone,
+        Err(Link::Failed) => Quit::StillRunning,
+        // File operations still running: it quits once they are done.
+        Ok(Reply::Data(bytes)) if bytes == [crate::instance::QUITS_LATER] => Quit::StillRunning,
+        Ok(_) => {
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                if UnixStream::connect(socket_path()).is_err() {
+                    return Quit::Gone;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Quit::StillRunning
+        }
+    }
+}
+
+/// The program the process `pid` runs, from `/proc`.
+pub(crate) fn process_exe(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+/// Why an exchange didn't produce a reply.
+enum Link {
+    /// Nothing listens: no Arke runs.
+    NoServer,
+    /// Something listened but the exchange failed.
+    Failed,
+}
+
+/// Sends one request and reads the one reply, within `timeout`.
+fn exchange(request: &Request, timeout: Duration) -> Result<Reply, Link> {
+    let body = serde_json::to_vec(request).map_err(|_| Link::Failed)?;
+    let mut stream = UnixStream::connect(socket_path()).map_err(|_| Link::NoServer)?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    stream.write_all(&body).map_err(|_| Link::Failed)?;
+    // One message per connection: the end of it is what wakes the server.
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .map_err(|_| Link::Failed)?;
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).map_err(|_| Link::Failed)?;
+    serde_json::from_slice(&reply).map_err(|_| Link::Failed)
+}
+
+/// Takes the socket away on the way out, so nothing stale is left for the next launch (which
+/// would clear it itself, but a clean exit leaves the folder clean).
+pub(crate) fn before_quit() {
+    if WE_LISTEN.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let _ = std::fs::remove_file(socket_path());
+    }
+}
+
+/// The request at the other end of `stream`, read to its end.
+fn read_request(stream: &mut UnixStream) -> Option<Request> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut body = Vec::new();
+    stream.read_to_end(&mut body).ok()?;
+    serde_json::from_slice(&body).ok()
+}
+
 // ─── A background process is worth starting
 
 /// Whether there is room to start background work: always, outside Windows' memory-pressure API.

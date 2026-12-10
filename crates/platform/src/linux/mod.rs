@@ -6,6 +6,7 @@
 //! needs of them is passed in.
 
 pub mod fsops;
+pub mod icons;
 pub mod mounts;
 pub mod trash;
 
