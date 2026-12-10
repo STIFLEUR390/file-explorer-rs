@@ -17,15 +17,15 @@ pub fn trash_dir() -> Option<PathBuf> {
     Some(data.join("Trash"))
 }
 
-/// Moves `path` to the trash. Its own folder and name are kept, so the trash viewer can put it
-/// back where it was.
-pub fn recycle(path: &Path) -> Result<()> {
+/// Moves `path` to the trash, returning where it lies there (`…/files/<name>`), which is what
+/// puts it back. Its own folder and name are kept, so the trash viewer can restore it too.
+pub fn recycle(path: &Path) -> Result<PathBuf> {
     let trash = trash_dir().ok_or_else(|| Error::new(ErrorKind::NotFound, "no home folder"))?;
     recycle_into(&trash, path)
 }
 
 /// [`recycle`] into `trash`, which is what the tests use.
-pub(crate) fn recycle_into(trash: &Path, path: &Path) -> Result<()> {
+pub(crate) fn recycle_into(trash: &Path, path: &Path) -> Result<PathBuf> {
     let files = trash.join("files");
     let info = trash.join("info");
     std::fs::create_dir_all(&files)?;
@@ -46,7 +46,7 @@ pub(crate) fn recycle_into(trash: &Path, path: &Path) -> Result<()> {
     std::fs::write(&record, trash_info(path))?;
     let target = files.join(&candidate);
     match std::fs::rename(path, &target) {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(target),
         Err(err) => {
             // Another file system: copy it over, then remove the original.
             let moved = if path.is_dir() {
@@ -64,7 +64,7 @@ pub(crate) fn recycle_into(trash: &Path, path: &Path) -> Result<()> {
                 std::fs::remove_file(path)
             };
             match removed {
-                Ok(()) => Ok(()),
+                Ok(()) => Ok(target),
                 Err(err) => {
                     let _ = std::fs::remove_file(&record);
                     let _ = remove_tree(&target);

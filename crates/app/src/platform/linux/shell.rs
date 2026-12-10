@@ -428,13 +428,26 @@ impl LinuxShell {
                         break;
                     }
                     let done = if *recycle {
-                        arke_platform::linux::trash::recycle(path)
+                        arke_platform::linux::trash::recycle(path).map(Some)
                     } else {
-                        remove(path)
+                        remove(path).map(|()| None)
                     };
                     match done {
-                        Ok(()) => {
+                        Ok(in_trash) => {
                             progress.done.fetch_add(1, Ordering::Relaxed);
+                            // What went to the trash can come back from it ([`trash::restore`]).
+                            if let Some(now) = in_trash {
+                                undo.push(PutBack {
+                                    now: now.to_string_lossy().into_owned(),
+                                    parent: path
+                                        .parent()
+                                        .map_or_else(PathBuf::new, Path::to_path_buf),
+                                    name: path
+                                        .file_name()
+                                        .map(|n| n.to_string_lossy().into_owned())
+                                        .unwrap_or_default(),
+                                });
+                            }
                         }
                         Err(err) => failed.push(io_failure(path.clone(), &err)),
                     }
