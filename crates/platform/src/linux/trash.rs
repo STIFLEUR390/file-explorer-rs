@@ -290,18 +290,29 @@ pub(crate) fn list_in(trash: &Path) -> Vec<TrashEntry> {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let mut from = None;
+        // `Path` is the item's whole original path, name included; the entry keeps the folder and
+        // the name apart, since that is what putting it back needs.
+        let mut original = None;
         let mut deleted = None;
         for line in text.lines() {
             if let Some(value) = line.strip_prefix("Path=") {
-                from = Some(PathBuf::from(percent_decode(value.trim())));
+                original = Some(PathBuf::from(percent_decode(value.trim())));
             } else if let Some(value) = line.strip_prefix("DeletionDate=") {
                 deleted = parse_date(value.trim());
             }
         }
-        let Some(from) = from else {
+        let Some(original) = original else {
             continue;
         };
+        let from = original
+            .parent()
+            .map_or_else(PathBuf::new, Path::to_path_buf);
+        // The record's own name wins (a file put back under the name it had), the trash file's
+        // name is the fallback.
+        let name = original
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or(name);
         let now = files.join(&name);
         let meta = std::fs::symlink_metadata(&now).ok();
         let is_dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
