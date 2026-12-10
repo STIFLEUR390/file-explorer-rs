@@ -243,7 +243,6 @@ impl Shell for LinuxShell {
     fn decode_ansi(&self, bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()
     }
-}
 
     /// The trash's contents, a few at a time, read from its own records.
     fn recycle_bin(

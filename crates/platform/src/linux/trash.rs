@@ -185,6 +185,56 @@ mod tests {
     }
 
     #[test]
+    fn the_trash_lists_what_it_holds_and_puts_it_back() {
+        let trash = tempfile::tempdir().expect("a temp folder");
+        let folder = tempfile::tempdir().expect("a temp folder");
+        let path = folder.path().join("note.txt");
+        std::fs::write(&path, b"contents").expect("write");
+        recycle_into(trash.path(), &path).expect("recycled");
+
+        let entries = list_in(trash.path());
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "note.txt");
+        assert_eq!(entries[0].from, path);
+        assert_eq!(entries[0].size, 8);
+        assert!(!entries[0].is_dir);
+        assert!(entries[0].deleted.is_some());
+
+        restore(&entries[0].now, &folder.path().join("back"), "note.txt").expect("restored");
+        assert_eq!(
+            std::fs::read(folder.path().join("back/note.txt")).expect("read"),
+            b"contents"
+        );
+        assert!(list_in(trash.path()).is_empty(), "the record went with it");
+    }
+
+    #[test]
+    fn purging_removes_the_item_and_its_record() {
+        let trash = tempfile::tempdir().expect("a temp folder");
+        let folder = tempfile::tempdir().expect("a temp folder");
+        let path = folder.path().join("gone.txt");
+        std::fs::write(&path, b"x").expect("write");
+        recycle_into(trash.path(), &path).expect("recycled");
+        let entries = list_in(trash.path());
+        purge(&entries[0].now).expect("purged");
+        assert!(list_in(trash.path()).is_empty());
+        assert!(!entries[0].now.exists());
+    }
+
+    #[test]
+    fn a_folder_is_counted_whole() {
+        let trash = tempfile::tempdir().expect("a temp folder");
+        let folder = tempfile::tempdir().expect("a temp folder");
+        let dir = folder.path().join("tree");
+        std::fs::create_dir(&dir).expect("mkdir");
+        std::fs::write(dir.join("a"), b"1234").expect("write");
+        recycle_into(trash.path(), &dir).expect("recycled");
+        let entries = list_in(trash.path());
+        assert!(entries[0].is_dir);
+        assert_eq!(entries[0].size, 4);
+    }
+
+    #[test]
     fn paths_are_percent_encoded() {
         assert_eq!(percent_encode("/a b/c"), "/a%20b/c");
         assert_eq!(percent_encode("/é"), "/%C3%A9");
