@@ -562,6 +562,17 @@ fn cloud_failures(failed: &[(String, OsError)]) -> String {
         .join("\n")
 }
 
+/// Who owns an item and what may be done with it, on systems that have such a thing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Permissions {
+    /// The owner's name (`root`).
+    pub(crate) owner: String,
+    /// The group's name.
+    pub(crate) group: String,
+    /// `rwxr-xr-x (755)`.
+    pub(crate) mode: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Place {
     pub(crate) label: String,
@@ -1394,6 +1405,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
         let _ = dir;
         Err(ShellError::Unsupported)
+    }
+    /// The item's owner, group and permission bits. `None` where the system has no such thing
+    /// (Windows), which leaves the rows out. Background thread.
+    fn permissions(&self, _path: &Path) -> Option<Permissions> {
+        None
     }
     /// Runs a command line in `dir` (typing `cmd`, `powershell`, `bash`, `wt`, `code .` in the path bar, like Explorer's
     /// address bar). The first word is the program (resolved via PATH and App Paths), the rest are arguments. Background thread.

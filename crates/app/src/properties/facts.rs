@@ -212,6 +212,20 @@ impl Properties {
             if let Some(text) = time(loaded.details.accessed) {
                 out.push(InfoRow::time("props-accessed", t!("props.accessed"), text));
             }
+            // POSIX systems say who owns the item and what may be done with it; Windows has
+            // neither, and `permissions` answers `None` there.
+            if let Some(granted) = shell.permissions(&row.path) {
+                out.push(InfoRow::plain(
+                    "props-owner",
+                    t!("props.owner"),
+                    format!("{} ({})", granted.owner, granted.group),
+                ));
+                out.push(InfoRow::plain(
+                    "props-permissions",
+                    t!("props.permissions"),
+                    granted.mode,
+                ));
+            }
         }
         if loaded.unreadable > 0 {
             out.push(InfoRow::plain(

@@ -2610,6 +2610,28 @@ props.accessed:
   ru: "Дата открытия"
   fr: "Dernier accès"
   ko: "액세스한 날짜"
+props.owner:
+  en: Owner
+  zh-TW: 擁有者
+  zh-CN: 所有者
+  de: Besitzer
+  es: Propietario
+  pt-BR: Proprietário
+  ja: 所有者
+  ru: "Владелец"
+  fr: "Propriétaire"
+  ko: "소유자"
+props.permissions:
+  en: Permissions
+  zh-TW: 權限
+  zh-CN: 权限
+  de: Berechtigungen
+  es: Permisos
+  pt-BR: Permissões
+  ja: パーミッション
+  ru: "Права"
+  fr: "Permissions"
+  ko: "권한"
 props.calculating:
   en: Calculating…
   zh-TW: 計算中…

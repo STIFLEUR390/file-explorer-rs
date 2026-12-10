@@ -17,7 +17,7 @@ use crate::platform::types::{
     ClipboardFiles, FileDetails, FileOp, Found, ItemFailure, OpOutcome, OpProgress, Placed, PutBack,
     RecycledItem, SettledOp, Undo, VolumeInfo,
 };
-use crate::shell::{KnownFolder, Place, PlaceKind, Shell, ShellError, WindowRef};
+use crate::shell::{KnownFolder, Permissions, Place, PlaceKind, Shell, ShellError, WindowRef};
 
 /// The desktop's shell on Linux.
 #[derive(Debug, Default)]
@@ -92,6 +92,65 @@ impl Shell for LinuxShell {
     }
 
     /// `~`, `$VAR` and `${VAR}`, which is what a Linux user types.
+    /// Opens the desktop's terminal in `dir`.
+    fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
+        // Each terminal spells "start here" differently; `xdg-terminal-exec` inherits the folder
+        // the process was started in, so it takes no option at all.
+        const TERMINALS: &[(&str, Option<&str>)] = &[
+            ("xdg-terminal-exec", None),
+            ("gnome-terminal", Some("--working-directory")),
+            ("kgx", Some("--working-directory")),
+            ("konsole", Some("--workdir")),
+            ("alacritty", Some("--working-directory")),
+            ("kitty", Some("--directory")),
+            ("foot", Some("--working-directory")),
+            ("xfce4-terminal", Some("--working-directory")),
+        ];
+        let custom = std::env::var("TERMINAL").ok().filter(|t| !t.trim().is_empty());
+        for (program, folder_option) in TERMINALS {
+            let wanted = custom.as_deref().map_or(true, |t| t == *program);
+            if !wanted || !which(program) {
+                continue;
+            }
+            let mut command = std::process::Command::new(program);
+            if let Some(option) = folder_option {
+                command.arg(option).arg(dir);
+            }
+            command.current_dir(dir);
+            return spawn(command).map_err(Into::into);
+        }
+        // `$TERMINAL` naming something outside the table: it inherits the folder from here.
+        if let Some(terminal) = custom {
+            let mut command = std::process::Command::new(terminal);
+            command.current_dir(dir);
+            return spawn(command).map_err(Into::into);
+        }
+        log::warn!("no terminal found for {}", dir.display());
+        Err(PlatformError::Unsupported.into())
+    }
+
+    /// The POSIX owner, group and mode of the item, read from its metadata.
+    fn permissions(&self, path: &Path) -> Option<Permissions> {
+        use std::os::unix::fs::MetadataExt as _;
+        let meta = std::fs::symlink_metadata(path).ok()?;
+        Some(Permissions {
+            owner: user_name(meta.uid()),
+            group: group_name(meta.gid()),
+            mode: mode_text(meta.mode()),
+        })
+    }
+
+    /// Runs a command line in `dir`, the way the path bar does (`code .`, `bash`).
+    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
+        let mut words = command_line.split_whitespace();
+        let Some(program) = words.next() else {
+            return Err(PlatformError::Unsupported.into());
+        };
+        let mut command = std::process::Command::new(program);
+        command.args(words).current_dir(dir);
+        spawn(command).map_err(Into::into)
+    }
+
     fn expand_env(&self, input: &str) -> String {
         expand(input)
     }
@@ -615,6 +674,80 @@ fn rename_into(path: &Path, new_name: &str) -> std::io::Result<PathBuf> {
     let target = path.parent().unwrap_or_else(|| Path::new("")).join(new_name);
     std::fs::rename(path, &target)?;
     Ok(target)
+}
+
+/// The name of user `uid`, or the number when the system doesn't know it.
+fn user_name(uid: u32) -> String {
+    let mut buffer = vec![0_u8; 1024];
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: `buffer` and `entry` are valid, `found` is an out pointer.
+    let code = unsafe {
+        libc::getpwuid_r(
+            uid,
+            &raw mut entry,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            &raw mut found,
+        )
+    };
+    if code == 0 && !found.is_null() && !entry.pw_name.is_null() {
+        // SAFETY: `pw_name` points into `buffer` and is NUL-terminated.
+        let name = unsafe { std::ffi::CStr::from_ptr(entry.pw_name) };
+        return name.to_string_lossy().into_owned();
+    }
+    uid.to_string()
+}
+
+/// The name of group `gid`, or the number when the system doesn't know it.
+fn group_name(gid: u32) -> String {
+    let mut buffer = vec![0_u8; 1024];
+    let mut entry: libc::group = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::group = std::ptr::null_mut();
+    // SAFETY: `buffer` and `entry` are valid, `found` is an out pointer.
+    let code = unsafe {
+        libc::getgrgid_r(
+            gid,
+            &raw mut entry,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            &raw mut found,
+        )
+    };
+    if code == 0 && !found.is_null() && !entry.gr_name.is_null() {
+        // SAFETY: `gr_name` points into `buffer` and is NUL-terminated.
+        let name = unsafe { std::ffi::CStr::from_ptr(entry.gr_name) };
+        return name.to_string_lossy().into_owned();
+    }
+    gid.to_string()
+}
+
+/// `rwxr-xr-x (755)` from the mode bits.
+fn mode_text(mode: u32) -> String {
+    let mut text = String::with_capacity(13);
+    for shift in [6, 3, 0] {
+        let bits = (mode >> shift) & 0o7;
+        text.push(if bits & 0o4 != 0 { 'r' } else { '-' });
+        text.push(if bits & 0o2 != 0 { 'w' } else { '-' });
+        text.push(if bits & 0o1 != 0 { 'x' } else { '-' });
+    }
+    format!("{text} ({:03o})", mode & 0o777)
+}
+
+/// Starts `command` without waiting for it, or without leaving its output anywhere.
+fn spawn(mut command: std::process::Command) -> std::io::Result<()> {
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+}
+
+/// Whether `program` is on `PATH`.
+fn which(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
 
 /// The size an icon is drawn at, when the caller wants the largest one.
