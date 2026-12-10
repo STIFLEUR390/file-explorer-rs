@@ -48,7 +48,7 @@ Tout le plan est suivi dans Kaneo, pas dans des fichiers de plan.
 |---|---|---|---|
 | #3 | Phase 0 — Débloquer l'environnement Linux | #4–#9 | fait |
 | #10 | Phase 1 — Fenêtre GPUI sur Wayland | #11–#15 | fait (#12 reporté : multi-écran) |
-| #16 | Phase 2 — SystemShell Linux (MVP) | #17–#31 | en cours |
+| #16 | Phase 2 — SystemShell Linux (MVP) | #17–#31 | fait (#23 reste : tests) |
 | #32 | Phase 3 — Intégration au bureau | #33–#38 | backlog |
 | #39 | Phase 4 — Fonctions avancées | #40–#44 | backlog |
 | #45 | Phase 5 — Packaging et distribution | #46–#50 | backlog |
