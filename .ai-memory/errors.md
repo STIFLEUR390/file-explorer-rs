@@ -28,3 +28,36 @@ Contournement d'urgence : `RUSTUP_TOOLCHAIN=stable cargo <cmd>`.
 
 `crates/indexd` lit le MFT NTFS. Corrigé : tous ses modules sont `#[cfg(windows)]`, le binaire
 `arke-indexd` ne fait rien hors Windows, et il n'est plus dans `default-members`.
+
+## L'interface se fige puis GNOME propose « Forcer à quitter »
+
+Symptôme : Arke ne répond plus, GNOME affiche « Inconnu ne répond pas », l'utilisateur force à
+quitter (SIGKILL, code 137 — pas un OOM, aucun message du noyau).
+
+Cause : `clipboard_has_files()` lançait `wl-paste` depuis le thread UI. Sur un presse-papier vide,
+`wl-paste` attend un propriétaire, indéfiniment.
+
+Solution : la réponse entre deux frames vient d'un cache (`has_files()`, `sequence()`), et seul un
+thread d'arrière-plan lance le lecteur, avec une échéance de 400 ms puis `kill`.
+
+## Ctrl+Z dit « Rien à restaurer » après une opération
+
+`file_op`, `file_op_undoable` et `file_op_tracked` doivent **toutes** renvoyer l'`Undo` : la
+troisième est celle que `explorer/ops.rs` appelle pour renommer, créer, supprimer et déplacer. Une
+implémentation qui délègue à `file_op` sans passer l'annulation la perd.
+
+## La corbeille crée un dossier du nom du fichier à la restauration
+
+Dans un `.trashinfo`, `Path=` est le chemin **complet** d'origine (`/home/u/note.txt`), pas son
+dossier. `RecycledItem::from` attend le dossier et `name` le nom : découper le chemin.
+
+## Les montages apparaissent en double dans la barre latérale
+
+`/` et `/home` sur btrfs sont deux montages du même périphérique. `fixed_roots` écarte un montage
+dont le parent listé est déjà sur le même `source`.
+
+## `rust-lld: unable to find library -lxkbcommon-x11`
+
+`libxkbcommon-x11` (runtime) est installé mais pas `libxkbcommon-x11-devel`, qui fournit la symlink
+`.so`. Installer le paquet, ou lancer le build avec
+`LIBRARY_PATH=/tmp/opencode/xkblib` après y avoir créé la symlink.

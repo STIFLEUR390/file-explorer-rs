@@ -46,9 +46,9 @@ Tout le plan est suivi dans Kaneo, pas dans des fichiers de plan.
 
 | Ticket | Phase | Sous-tâches | État |
 |---|---|---|---|
-| #3 | Phase 0 — Débloquer l'environnement Linux | #4–#9 | en cours |
-| #10 | Phase 1 — Fenêtre GPUI sur Wayland | #11–#15 | à faire |
-| #16 | Phase 2 — SystemShell Linux (MVP) | #17–#31 | à faire |
+| #3 | Phase 0 — Débloquer l'environnement Linux | #4–#9 | fait |
+| #10 | Phase 1 — Fenêtre GPUI sur Wayland | #11–#15 | fait (#12 reporté : multi-écran) |
+| #16 | Phase 2 — SystemShell Linux (MVP) | #17–#31 | en cours |
 | #32 | Phase 3 — Intégration au bureau | #33–#38 | backlog |
 | #39 | Phase 4 — Fonctions avancées | #40–#44 | backlog |
 | #45 | Phase 5 — Packaging et distribution | #46–#50 | backlog |
@@ -78,8 +78,11 @@ Périmètre validé : **MVP = phases 0 à 2**. Les phases 3 à 5 ne démarrent q
 - Lire `.ai-memory/index.md` en début de session quand il existe ; y noter les pièges rencontrés
   (toolchain, libs Vulkan/Wayland, erreurs GPUI).
 - Avant de toucher un symbole : `codegraph explore "<symbole>"` (un `.codegraph/` existe).
-- Vérification minimale : `cargo check -p arke-app` sur Linux. `cargo check --workspace` échouera
-  tant que `arke-indexd` n'est pas sorti du build Linux.
+- Vérification minimale : `cargo check --workspace` sur Linux (passe ; `arke-indexd` est vide hors
+  Windows). `cargo test -p arke-platform linux::` couvre la couche OS. `--all-targets` échoue
+  encore : la suite de tests d'`arke-app` est écrite pour la couche Windows (voir #23).
+- Lancer l'app : `LIBRARY_PATH=/tmp/opencode/xkblib cargo build --bin arke` puis
+  `./target/debug/arke` (la symlink évite `libxkbcommon-x11-devel` manquant).
 - Ne pas réintroduire de dépendance à `windows`/`windows-core` hors `#[cfg(windows)]`.
 
 ## Ce qui restera en doublure Linux (assumé)
