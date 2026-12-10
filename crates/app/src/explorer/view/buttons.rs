@@ -132,6 +132,15 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
                 _ => window.remove_window(),
             })
             .group(id)
+            // Linux has no non-client area (`on_hit_test_window_control` is ignored there), so the
+            // clicks have to be handled here; Windows never reaches this, the system acts first.
+            .when(cfg!(not(windows)), |d| {
+                d.on_click(move |_, window, _| match area {
+                    WindowControlArea::Min => window.minimize_window(),
+                    WindowControlArea::Max => window.zoom_window(),
+                    _ => window.remove_window(),
+                })
+            })
             .size(theme::h_ctl())
             .flex()
             .flex_none()

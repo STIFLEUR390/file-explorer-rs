@@ -315,6 +315,7 @@ impl Properties {
                 div()
                     .id("props-titlebar")
                     .window_control_area(WindowControlArea::Drag)
+            .on_mouse_down(gpui::MouseButton::Left, crate::caption::start_drag)
                     .flex_1()
                     .h_full()
                     .px(theme::s_16())

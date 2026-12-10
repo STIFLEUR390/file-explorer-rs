@@ -18,6 +18,22 @@ use gpui::{
 static CLOSE_EDGE_HOVERED: AtomicBool = AtomicBool::new(false);
 
 /// Whether Close shows its hover look because the pointer is in its extra area.
+/// Moves the window while the button stays down: Wayland and X11 have no non-client area for the
+/// system to drag it by, so the drag areas hand the press to the compositor themselves. Windows
+/// never gets here (its press lands in the non-client area first), so this is a no-op there.
+pub(crate) fn start_drag(
+    event: &gpui::MouseDownEvent,
+    window: &mut gpui::Window,
+    _: &mut gpui::App,
+) {
+    #[cfg(not(windows))]
+    if event.button == gpui::MouseButton::Left {
+        window.start_window_move();
+    }
+    #[cfg(windows)]
+    let _ = (event, window);
+}
+
 pub(crate) fn close_edge_hovered() -> bool {
     CLOSE_EDGE_HOVERED.load(Ordering::Relaxed)
 }

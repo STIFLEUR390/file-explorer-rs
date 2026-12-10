@@ -311,6 +311,15 @@ fn window_drag_strip() -> gpui::Div {
         .right_0()
         .h(theme::h_bar())
         .window_control_area(gpui::WindowControlArea::Drag)
+        // No non-client area on Wayland/X11: the compositor moves the window when asked.
+        .on_mouse_down(gpui::MouseButton::Left, |event, window, _| {
+            #[cfg(not(windows))]
+            if event.button == gpui::MouseButton::Left {
+                window.start_window_move();
+            }
+            #[cfg(windows)]
+            let _ = (event, window);
+        })
 }
 
 /// A line saying what went wrong (a wrong password, a connection that failed): 12 px in the

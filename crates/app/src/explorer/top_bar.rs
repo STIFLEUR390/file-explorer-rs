@@ -512,6 +512,7 @@ impl Explorer {
             .flex_none()
             .h_full()
             .window_control_area(gpui::WindowControlArea::Drag)
+            .on_mouse_down(gpui::MouseButton::Left, crate::caption::start_drag)
             // Click on empty title bar space ends path editing (not consumed, so the window still
             // drags).
             .on_mouse_down(

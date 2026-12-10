@@ -822,6 +822,7 @@ fn drag_area_opening(
     div()
         .id(id)
         .window_control_area(WindowControlArea::Drag)
+            .on_mouse_down(gpui::MouseButton::Left, crate::caption::start_drag)
         // Clicking empty title bar space ends path editing without blocking the window drag.
         .on_mouse_down(
             gpui::MouseButton::Left,
