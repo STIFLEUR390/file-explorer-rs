@@ -195,7 +195,9 @@ mod tests {
         let entries = list_in(trash.path());
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "note.txt");
-        assert_eq!(entries[0].from, path);
+        // `from` is the folder it came from, with the name kept apart (that is what restoring
+        // needs: a whole original path here would make a folder of the file's name).
+        assert_eq!(entries[0].from, folder.path());
         assert_eq!(entries[0].size, 8);
         assert!(!entries[0].is_dir);
         assert!(entries[0].deleted.is_some());
