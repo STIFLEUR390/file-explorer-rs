@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use arke_core::failure::FailReason;
 use rust_i18n::t;
 
+use arke_platform::linux::fsops::{copy_item, move_item, remove};
+
 use crate::platform::error::PlatformError;
 use crate::platform::linux::sys;
 use crate::platform::types::{
@@ -461,51 +463,6 @@ fn found_at(path: &Path) -> Option<Found> {
     })
 }
 
-/// Copies a file or a whole folder; sizes copied are reported by the caller.
-fn copy_item(source: &Path, target: &Path) -> std::io::Result<u64> {
-    let meta = std::fs::symlink_metadata(source)?;
-    if meta.is_dir() {
-        std::fs::create_dir_all(target)?;
-        let mut bytes = 0;
-        for item in std::fs::read_dir(source)? {
-            let item = item?;
-            bytes += copy_item(&item.path(), &target.join(item.file_name()))?;
-        }
-        return Ok(bytes);
-    }
-    if meta.file_type().is_symlink() {
-        // The link itself, not what it points at (a copy of a link stays a link).
-        let to = std::fs::read_link(source)?;
-        std::os::unix::fs::symlink(to, target)?;
-        return Ok(0);
-    }
-    // `copy` keeps the mode bits and handles sparse files the way the kernel does.
-    std::fs::copy(source, target)
-}
-
-/// Moves a file or folder, renaming when both are on the same file system.
-fn move_item(source: &Path, target: &Path) -> std::io::Result<u64> {
-    match std::fs::rename(source, target) {
-        Ok(()) => Ok(0),
-        Err(err) if err.raw_os_error() == Some(libc::EXDEV) => {
-            let bytes = copy_item(source, target)?;
-            remove(source)?;
-            Ok(bytes)
-        }
-        Err(err) => Err(err),
-    }
-}
-
-/// Removes a file, a link or a folder and everything in it.
-fn remove(path: &Path) -> std::io::Result<()> {
-    let meta = std::fs::symlink_metadata(path)?;
-    if meta.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    }
-}
-
 /// Renames `path` to `new_name` beside it, returning where it is now.
 fn rename_into(path: &Path, new_name: &str) -> std::io::Result<PathBuf> {
     let target = path.parent().unwrap_or_else(|| Path::new("")).join(new_name);
@@ -591,6 +548,7 @@ fn expand(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn expands_home_and_variables() {
@@ -602,6 +560,85 @@ mod tests {
         assert_eq!(expand("$ARKE_TEST_DIR/a"), "/tmp/x/a");
         assert_eq!(expand("${ARKE_TEST_DIR}/a"), "/tmp/x/a");
         assert_eq!(expand("~/a $NOT_SET_HERE"), format!("{}/a $NOT_SET_HERE", home.to_string_lossy()));
+    }
+
+    #[test]
+    fn a_copy_lands_and_can_be_undone() {
+        let from = tempfile::tempdir().expect("a temp folder");
+        let to = tempfile::tempdir().expect("a temp folder");
+        std::fs::write(from.path().join("a.txt"), b"hello").expect("write");
+        std::fs::create_dir(from.path().join("sub")).expect("mkdir");
+        std::fs::write(from.path().join("sub/b.txt"), b"deeper").expect("write");
+        let op = FileOp::Copy {
+            sources: vec![from.path().join("a.txt"), from.path().join("sub")],
+            dest: to.path().to_path_buf(),
+        };
+        let (result, undo) = LinuxShell.run(
+            &SettledOp::unchecked(op),
+            &Arc::new(OpProgress::default()),
+        );
+        result.expect("copied");
+        assert_eq!(
+            std::fs::read(to.path().join("a.txt")).expect("read"),
+            b"hello"
+        );
+        assert_eq!(
+            std::fs::read(to.path().join("sub/b.txt")).expect("read"),
+            b"deeper"
+        );
+        match undo.expect("an undo") {
+            Undo::Remove(paths) => assert_eq!(paths.len(), 2),
+            other => panic!("expected removals, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_name_taken_is_refused_not_replaced() {
+        let from = tempfile::tempdir().expect("a temp folder");
+        let to = tempfile::tempdir().expect("a temp folder");
+        std::fs::write(from.path().join("a.txt"), b"new").expect("write");
+        std::fs::write(to.path().join("a.txt"), b"old").expect("write");
+        let op = FileOp::Copy {
+            sources: vec![from.path().join("a.txt")],
+            dest: to.path().to_path_buf(),
+        };
+        let (result, _) = LinuxShell.run(
+            &SettledOp::unchecked(op),
+            &Arc::new(OpProgress::default()),
+        );
+        assert!(result.is_err(), "a taken name must be reported");
+        assert_eq!(
+            std::fs::read(to.path().join("a.txt")).expect("read"),
+            b"old",
+            "the file that was there is left alone"
+        );
+    }
+
+    #[test]
+    fn a_move_is_one_put_back() {
+        let from = tempfile::tempdir().expect("a temp folder");
+        let to = tempfile::tempdir().expect("a temp folder");
+        let source = from.path().join("a.txt");
+        std::fs::write(&source, b"hello").expect("write");
+        let op = FileOp::Move {
+            sources: vec![source.clone()],
+            dest: to.path().to_path_buf(),
+        };
+        let (result, undo) = LinuxShell.run(
+            &SettledOp::unchecked(op),
+            &Arc::new(OpProgress::default()),
+        );
+        result.expect("moved");
+        assert!(!source.exists());
+        assert!(to.path().join("a.txt").exists());
+        match undo.expect("an undo") {
+            Undo::PutBack(items) => {
+                assert_eq!(items.len(), 1);
+                assert_eq!(items[0].name, "a.txt");
+                assert_eq!(items[0].parent, from.path());
+            }
+            other => panic!("expected put-back, got {other:?}"),
+        }
     }
 
     #[test]

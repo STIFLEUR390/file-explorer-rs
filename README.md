@@ -77,7 +77,7 @@ sudo apt install libasound2-dev libfontconfig-dev libwayland-dev libxkbcommon-x1
 ```
 
 ```bash
-cargo run -p arke      # or: cargo arke
+cargo run -p arke-app --bin arke   # or: cargo arke
 cargo check -p arke-app
 cargo nextest run -p arke-app   # tests that need no desktop
 ```

@@ -5,6 +5,7 @@
 //! The rules of the crate hold here too: this never depends on `arke-app` or on GPUI, and what it
 //! needs of them is passed in.
 
+pub mod fsops;
 pub mod mounts;
 pub mod trash;
 

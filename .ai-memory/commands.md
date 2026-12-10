@@ -5,7 +5,7 @@
 cargo check -p arke-app
 
 # Lancer l'app
-cargo run -p arke
+cargo run -p arke-app --bin arke   # ou : cargo arke
 
 # Lint du workspace (clippy, -D warnings)
 cargo lint
