@@ -246,14 +246,36 @@ impl Shell for LinuxShell {
         None
     }
 
-    /// Opens the folder in the desktop's file manager, with the item selected when asked: the
-    /// freedesktop `FileManager1` interface, which Nautilus, Nemo, Dolphin and Thunar answer.
-    fn reveal_in_explorer(&self, path: &Path, _select: bool) -> Result<(), ShellError> {
+    /// Opens the desktop's file manager on the item, selected: the freedesktop `FileManager1`
+    /// interface, which Nautilus, Nemo, Dolphin and Thunar answer. A desktop without it gets the
+    /// folder opened instead.
+    fn reveal_in_explorer(&self, path: &Path, select: bool) -> Result<(), ShellError> {
         let folder = if path.is_dir() {
             path
         } else {
             path.parent().unwrap_or(path)
         };
+        if select && let Some(uri) = uri_of(path) {
+            let asked = std::process::Command::new("gdbus")
+                .args([
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.freedesktop.FileManager1",
+                    "--object-path",
+                    "/org/freedesktop/FileManager1",
+                    "--method",
+                    "org.freedesktop.FileManager1.ShowItems",
+                ])
+                .arg(format!("['{uri}']"))
+                .arg("")
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if asked.is_ok_and(|status| status.success()) {
+                return Ok(());
+            }
+        }
         self.open(folder, None)
     }
 
@@ -584,6 +606,12 @@ fn rename_into(path: &Path, new_name: &str) -> std::io::Result<PathBuf> {
     let target = path.parent().unwrap_or_else(|| Path::new("")).join(new_name);
     std::fs::rename(path, &target)?;
     Ok(target)
+}
+
+/// `path` as a `file://` URI, which is what the desktop interfaces take.
+fn uri_of(path: &Path) -> Option<String> {
+    let text = path.to_str()?;
+    Some(format!("file://{}", text.replace('%', "%25").replace(' ', "%20")))
 }
 
 /// The name shown for the home folder: the account's, as Explorer shows it.

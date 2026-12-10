@@ -132,6 +132,43 @@ pub(crate) fn memory_use() -> Option<(u64, u64, u64, u64)> {
     ))
 }
 
+// ─── Drives coming and going
+
+/// Watches the mount table and reports a change whenever a disk is plugged in, mounted or removed.
+///
+/// `/proc/self/mounts` can't be watched (it is a kernel file, and inotify on it says nothing), so
+/// a thread reads it a few times a minute: the list is one small file, and the sidebar only asks
+/// for its places again when it changed.
+pub(crate) fn watch_drives() -> flume::Receiver<arke_platform::DriveEvent> {
+    let (tx, rx) = flume::unbounded();
+    arke_platform::spawn_thread("mounts", move || {
+        let mut last = mount_table();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let now = mount_table();
+            if now != last {
+                last = now;
+                if tx.send(arke_platform::DriveEvent::Changed).is_err() {
+                    // The app is gone: nothing left to tell.
+                    return;
+                }
+            }
+        }
+    });
+    rx
+}
+
+/// The mount points a place is shown for, as one comparable string.
+fn mount_table() -> String {
+    let mut roots = arke_platform::linux::mounts::fixed_roots();
+    roots.extend(arke_platform::linux::mounts::network_roots());
+    roots
+        .iter()
+        .map(|root| root.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 // ─── A background process is worth starting
 
 /// Whether there is room to start background work: always, outside Windows' memory-pressure API.
