@@ -15,7 +15,7 @@ use crate::platform::error::PlatformError;
 use crate::platform::linux::sys;
 use crate::platform::types::{
     ClipboardFiles, FileDetails, FileOp, Found, ItemFailure, OpOutcome, OpProgress, Placed, PutBack,
-    SettledOp, Undo, VolumeInfo,
+    RecycledItem, SettledOp, Undo, VolumeInfo,
 };
 use crate::shell::{KnownFolder, Place, PlaceKind, Shell, ShellError, WindowRef};
 
@@ -189,10 +189,10 @@ impl Shell for LinuxShell {
         crate::platform::linux::clipboard::sequence()
     }
 
-    /// A format check: reading the clipboard here would need the focus, so the caller asks for the
-    /// files and gets none when it doesn't hold a list.
+    /// From the last read: the UI asks between frames, and running the reader there would wait on
+    /// an empty clipboard until the desktop answered.
     fn clipboard_has_files(&self) -> bool {
-        crate::platform::linux::clipboard::files().is_some()
+        crate::platform::linux::clipboard::has_files()
     }
 
     fn set_clipboard_text(&self, text: &str) -> Result<(), ShellError> {
@@ -242,6 +242,92 @@ impl Shell for LinuxShell {
     /// No ANSI code page here: the bytes are UTF-8, and anything else is replaced.
     fn decode_ansi(&self, bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+    /// The trash's contents, a few at a time, read from its own records.
+    fn recycle_bin(
+        &self,
+        found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
+    ) -> Result<(), ShellError> {
+        let entries: Vec<RecycledItem> = arke_platform::linux::trash::list()
+            .into_iter()
+            .map(|entry| RecycledItem {
+                now: entry.now.to_string_lossy().into_owned(),
+                name: entry.name,
+                from: entry.from,
+                deleted: entry.deleted,
+                size: entry.size,
+                is_dir: entry.is_dir,
+            })
+            .collect();
+        for chunk in entries.chunks(200) {
+            if !found(chunk.to_vec()) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Undoes an operation: put back what was moved, recycle what was made.
+    fn undo(&self, undo: &Undo, _owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
+        let mut failed = Vec::new();
+        match undo {
+            Undo::PutBack(items) => {
+                for item in items {
+                    let now = PathBuf::from(&item.now);
+                    if let Err(err) =
+                        arke_platform::linux::trash::restore(&now, &item.parent, &item.name)
+                    {
+                        failed.push(io_failure(now, &err));
+                    }
+                }
+            }
+            Undo::Remove(paths) => {
+                for path in paths {
+                    if let Err(err) = arke_platform::linux::trash::recycle(path) {
+                        failed.push(io_failure(path.clone(), &err));
+                    }
+                }
+            }
+        }
+        if failed.is_empty() {
+            Ok(OpOutcome::Done)
+        } else {
+            Err(PlatformError::Items { failed }.into())
+        }
+    }
+
+    /// Empties the trash: the data and the record, for good.
+    fn recycle_purge(
+        &self,
+        items: &[RecycledItem],
+        progress: &OpProgress,
+    ) -> Result<OpOutcome, ShellError> {
+        let mut failed = Vec::new();
+        let mut cancelled = false;
+        for item in items {
+            if progress.cancel.load(Ordering::Relaxed) {
+                cancelled = true;
+                break;
+            }
+            let now = Path::new(&item.now);
+            match arke_platform::linux::trash::purge(now) {
+                Ok(()) => {
+                    progress.done.fetch_add(1, Ordering::Relaxed);
+                }
+                Err(err) => failed.push(io_failure(now.to_path_buf(), &err)),
+            }
+        }
+        if failed.is_empty() {
+            Ok(if cancelled {
+                OpOutcome::Cancelled
+            } else {
+                OpOutcome::Done
+            })
+        } else {
+            Err(PlatformError::Items { failed }.into())
+        }
     }
 }
 

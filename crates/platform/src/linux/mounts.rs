@@ -127,14 +127,23 @@ fn unescape(field: &str) -> String {
 
 /// The mount points worth showing as places: the root, then every local disk, in the order the
 /// system mounted them.
+///
+/// A mount under another one on the same device (a btrfs subvolume such as `/home`, a bind mount)
+/// is left out: its parent already stands for that disk.
 pub fn fixed_roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = mounts()
+    let mut kept: Vec<Mount> = Vec::new();
+    for mount in mounts()
         .into_iter()
         .filter(|mount| LOCAL_FS.contains(&mount.fs.as_str()))
-        .map(|mount| mount.target)
-        .collect();
-    roots.dedup();
-    roots
+    {
+        let inside_the_same_disk = kept
+            .iter()
+            .any(|seen| mount.target.starts_with(&seen.target) && seen.source == mount.source);
+        if !inside_the_same_disk {
+            kept.push(mount);
+        }
+    }
+    kept.into_iter().map(|mount| mount.target).collect()
 }
 
 /// The mount points of remote file systems (`cifs`, `nfs`, `sshfs`…).

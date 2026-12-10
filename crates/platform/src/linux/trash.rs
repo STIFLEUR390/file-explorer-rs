@@ -190,3 +190,181 @@ mod tests {
         assert_eq!(percent_encode("/é"), "/%C3%A9");
     }
 }
+
+/// One thing in the trash.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrashEntry {
+    /// Where it lies now: `files/<name>`.
+    pub now: PathBuf,
+    /// The folder it came from.
+    pub from: PathBuf,
+    /// The name it had.
+    pub name: String,
+    /// When it was thrown away, when the record says.
+    pub deleted: Option<std::time::SystemTime>,
+    /// Its size (a folder's contents counted).
+    pub size: u64,
+    /// Whether it is a folder.
+    pub is_dir: bool,
+}
+
+/// Everything in the trash, unsorted.
+pub fn list() -> Vec<TrashEntry> {
+    let Some(trash) = trash_dir() else {
+        return Vec::new();
+    };
+    list_in(&trash)
+}
+
+/// [`list`] of the trash at `trash`, which is what the tests use.
+pub(crate) fn list_in(trash: &Path) -> Vec<TrashEntry> {
+    let info = trash.join("info");
+    let files = trash.join("files");
+    let Ok(records) = std::fs::read_dir(&info) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for record in records.flatten() {
+        let path = record.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("trashinfo") {
+            continue;
+        }
+        let Some(name) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".trashinfo"))
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut from = None;
+        let mut deleted = None;
+        for line in text.lines() {
+            if let Some(value) = line.strip_prefix("Path=") {
+                from = Some(PathBuf::from(percent_decode(value.trim())));
+            } else if let Some(value) = line.strip_prefix("DeletionDate=") {
+                deleted = parse_date(value.trim());
+            }
+        }
+        let Some(from) = from else {
+            continue;
+        };
+        let now = files.join(&name);
+        let meta = std::fs::symlink_metadata(&now).ok();
+        let is_dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
+        entries.push(TrashEntry {
+            size: size_of(&now),
+            now,
+            name,
+            from,
+            deleted,
+            is_dir,
+        });
+    }
+    entries
+}
+
+/// Puts an item back at `parent/name`, recreating the folder. Fails when the name is taken there.
+pub fn restore(now: &Path, parent: &Path, name: &str) -> Result<()> {
+    let target = parent.join(name);
+    if target.exists() {
+        return Err(Error::new(ErrorKind::AlreadyExists, "the name is taken"));
+    }
+    std::fs::create_dir_all(parent)?;
+    move_item(now, &target)?;
+    let _ = std::fs::remove_file(record_of(now));
+    Ok(())
+}
+
+/// Deletes an item of the trash and its record for good.
+pub fn purge(now: &Path) -> Result<()> {
+    remove_tree(now)?;
+    match std::fs::remove_file(record_of(now)) {
+        Ok(()) => Ok(()),
+        // The record may be gone already; the data is what mattered.
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
+/// The record that names where `now` (`…/files/<name>`) came from.
+fn record_of(now: &Path) -> PathBuf {
+    let name = now
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    now.parent()
+        .and_then(Path::parent)
+        .map(|trash| trash.join("info").join(format!("{name}.trashinfo")))
+        .unwrap_or_default()
+}
+
+/// Bytes a file or a folder takes.
+fn size_of(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.file_type().is_symlink() {
+        return 0;
+    }
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    let Ok(items) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    items.flatten().map(|item| size_of(&item.path())).sum()
+}
+
+/// `2026-12-10T08:16:22` in the local time zone, as the specification writes it.
+fn parse_date(text: &str) -> Option<std::time::SystemTime> {
+    let mut parts = text.split(['T', '-', ':', ' ']);
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: i32 = parts.next()?.parse().ok()?;
+    let day: i32 = parts.next()?.parse().ok()?;
+    let hour: i32 = parts.next().unwrap_or("0").parse().ok()?;
+    let minute: i32 = parts.next().unwrap_or("0").parse().ok()?;
+    let second: i32 = parts.next().unwrap_or("0").parse().ok()?;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month - 1;
+    tm.tm_mday = day;
+    tm.tm_hour = hour;
+    tm.tm_min = minute;
+    tm.tm_sec = second;
+    tm.tm_isdst = -1;
+    // SAFETY: `tm` is a fully set `tm`; `mktime` only reads it and writes its normalised fields.
+    let secs = unsafe { libc::mktime(&raw mut tm) };
+    if secs < 0 {
+        return None;
+    }
+    std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(secs.cast_unsigned()))
+}
+
+/// The inverse of [`percent_encode`].
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%'
+            && let Some(hex) = text.get(at + 1..at + 3)
+            && let Ok(byte) = u8::from_str_radix(hex, 16)
+        {
+            out.push(byte);
+            at += 3;
+            continue;
+        }
+        out.push(bytes[at]);
+        at += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `move_item` from the file operations module, kept private here to avoid a second copy.
+fn move_item(source: &Path, target: &Path) -> Result<()> {
+    crate::linux::fsops::move_item(source, target).map(|_| ())
+}

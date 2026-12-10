@@ -5,11 +5,18 @@
 //! files were copied or cut. The clipboard belongs to a program that must stay alive, which is
 //! what `wl-copy` does for us (its daemon keeps the selection); `xclip` is used when only that is
 //! installed.
+//!
+//! Reading the clipboard runs a program, and that program **waits for an owner**: with nothing
+//! copied, `wl-paste` blocks until something is. So the answer the UI asks for between frames
+//! comes from a cache ([`has_files`], [`sequence`]), and only a background thread ever runs the
+//! reader, with a deadline ([`files`]).
 
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::RwLock;
+use std::time::{Duration, Instant};
 
 use crate::platform::error::PlatformError;
 use crate::platform::types::ClipboardFiles;
@@ -19,17 +26,33 @@ use crate::shell::ShellError;
 const GNOME: &str = "x-special/gnome-copied-files";
 /// The standard one.
 const URI_LIST: &str = "text/uri-list";
+/// How long the reader may take before it is killed: a program that holds the selection answers at
+/// once, and one that doesn't would otherwise wait forever.
+const READ_TIMEOUT: Duration = Duration::from_millis(400);
 
 /// Our own clipboard writes, so the app can tell its paste from another program's files: the
 /// desktop gives no number to compare (Windows' sequence number has no equivalent here).
 static SEQUENCE: AtomicU32 = AtomicU32::new(1);
 
-/// What [`set_files`] returned last.
+/// What the last read found; `None` when it held no file list (or was never read).
+static CACHED: RwLock<Option<ClipboardFiles>> = RwLock::new(None);
+
+/// Whether the last read (or our own write) left files on the clipboard. Safe from any thread and
+/// between frames: no program runs for it.
+static HAS_FILES: AtomicBool = AtomicBool::new(false);
+
+/// The clipboard's version, for the app to tell its own copies from another program's files.
 pub(crate) fn sequence() -> u32 {
     SEQUENCE.load(Ordering::Relaxed)
 }
 
-/// Puts `files` on the clipboard, cut or copy, and returns the new sequence number.
+/// Whether the clipboard holds files, from the last read: cheap enough for the UI thread.
+pub(crate) fn has_files() -> bool {
+    HAS_FILES.load(Ordering::Relaxed)
+}
+
+/// Puts `files` on the clipboard, cut or copy, and returns the new sequence number. Background
+/// thread: it runs `wl-copy`.
 pub(crate) fn set_files(files: &ClipboardFiles) -> Result<u32, ShellError> {
     if files.paths.is_empty() {
         return Ok(sequence());
@@ -44,20 +67,37 @@ pub(crate) fn set_files(files: &ClipboardFiles) -> Result<u32, ShellError> {
         body.push('\n');
     }
     write_selection(GNOME, &body)?;
+    *CACHED.write().unwrap_or_else(|e| e.into_inner()) = Some(files.clone());
+    HAS_FILES.store(true, Ordering::Relaxed);
     SEQUENCE.fetch_add(1, Ordering::Relaxed);
     Ok(sequence())
 }
 
-/// Puts plain text on the clipboard.
+/// Puts plain text on the clipboard. Background thread.
 pub(crate) fn set_text(text: &str) -> Result<(), ShellError> {
     write_selection("text/plain;charset=utf-8", text)?;
+    if text.is_empty() {
+        *CACHED.write().unwrap_or_else(|e| e.into_inner()) = None;
+        HAS_FILES.store(false, Ordering::Relaxed);
+    }
     SEQUENCE.fetch_add(1, Ordering::Relaxed);
     Ok(())
 }
 
-/// What the clipboard holds when it holds files, with the sequence number to compare.
+/// Reads what the clipboard holds, when it holds files. Background thread: runs `wl-paste`, with
+/// a deadline (an empty clipboard makes it wait for an owner).
 pub(crate) fn files() -> Option<(ClipboardFiles, u32)> {
-    let body = read_selection(GNOME).or_else(|| read_selection(URI_LIST))?;
+    let body = read_selection(GNOME).or_else(|| read_selection(URI_LIST));
+    let parsed = body.and_then(|body| parse(&body));
+    let mut cache = CACHED.write().unwrap_or_else(|e| e.into_inner());
+    *cache = parsed.clone();
+    drop(cache);
+    HAS_FILES.store(parsed.is_some(), Ordering::Relaxed);
+    parsed.map(|files| (files, sequence()))
+}
+
+/// The files a `x-special/gnome-copied-files` or `text/uri-list` body names.
+fn parse(body: &str) -> Option<ClipboardFiles> {
     let mut cut = false;
     let mut paths = Vec::new();
     for line in body.lines() {
@@ -75,10 +115,7 @@ pub(crate) fn files() -> Option<(ClipboardFiles, u32)> {
             }
         }
     }
-    (!paths.is_empty()).then_some((
-        ClipboardFiles { paths, cut },
-        SEQUENCE.load(Ordering::Relaxed),
-    ))
+    (!paths.is_empty()).then_some(ClipboardFiles { paths, cut })
 }
 
 /// Writes a single-type selection; `wl-copy` keeps a daemon holding it, `xclip` forks one.
@@ -97,17 +134,18 @@ fn write_selection(kind: &str, body: &str) -> Result<(), ShellError> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|err| ShellError::from(PlatformError::Io(err)))?;
-    if let Some(stdin) = child.stdin.as_mut()
+    if let Some(mut stdin) = child.stdin.take()
         && let Err(err) = stdin.write_all(body.as_bytes())
     {
         return Err(PlatformError::Io(err).into());
     }
-    // `wl-copy` hands the selection to its daemon and returns; waiting is short either way.
+    // `wl-copy` hands the selection to its daemon and returns.
     let _ = child.wait();
     Ok(())
 }
 
-/// Reads a selection of `kind`, empty text when it holds none.
+/// Reads a selection of `kind`; `None` when the clipboard holds none, and when the reader has to
+/// be killed for waiting on an empty clipboard.
 fn read_selection(kind: &str) -> Option<String> {
     let (program, args): (&str, Vec<&str>) = if which("wl-paste") {
         ("wl-paste", vec!["--no-newline", "--type", kind])
@@ -116,17 +154,35 @@ fn read_selection(kind: &str) -> Option<String> {
     } else {
         return None;
     };
-    let output = Command::new(program)
+    let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-        .filter(|text| !text.is_empty())
+    let deadline = Instant::now() + READ_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                let output = child.wait_with_output().ok()?;
+                return Some(String::from_utf8_lossy(&output.stdout).into_owned())
+                    .filter(|text| !text.is_empty());
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // Nothing copied (or an owner that doesn't answer): stop it, there is no answer.
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
 }
 
 /// Whether `program` is on `PATH`.
@@ -180,13 +236,11 @@ mod tests {
     }
 
     #[test]
-    fn a_copied_list_is_read_back() {
-        // The body the GNOME format writes.
-        let body = "copy\nfile:///a%20b\nfile:///c\n";
-        let mut paths = Vec::new();
-        for line in body.lines().filter(|line| line.starts_with("file://")) {
-            paths.push(decode_uri(line).expect("a path"));
-        }
-        assert_eq!(paths, vec![PathBuf::from("/a b"), PathBuf::from("/c")]);
+    fn a_copied_list_is_read() {
+        let files = parse("copy\nfile:///a%20b\nfile:///c\n").expect("files");
+        assert_eq!(files.paths, vec![PathBuf::from("/a b"), PathBuf::from("/c")]);
+        assert!(!files.cut);
+        assert!(parse("cut\n").is_none(), "no paths is no file list");
+        assert!(parse("").is_none());
     }
 }
