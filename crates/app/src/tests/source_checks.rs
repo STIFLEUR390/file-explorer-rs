@@ -829,6 +829,19 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "file operation queues; views draw the OpCenter global",
     ),
     (
+        "platform/linux/clipboard.rs HAS_FILES",
+        "what the last clipboard read found: the bar reads it each draw, and a paste into Arke \
+         sets it before notifying. Known gap: another program's copy doesn't redraw the bar",
+    ),
+    (
+        "platform/linux/clipboard.rs SEQUENCE",
+        "our own clipboard writes: read on paste and the Recycle Bin's cut check, never drawn",
+    ),
+    (
+        "platform/linux/sys.rs WE_LISTEN",
+        "whether this process bound the resident socket; read on quit, never drawn",
+    ),
+    (
         "platform/windows.rs IDENTITY",
         "the taskbar identity, read once",
     ),

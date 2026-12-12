@@ -35,10 +35,10 @@ pub(crate) mod takeover;
 pub(crate) mod tray;
 // The neutral parts, from the arke-platform crate.
 pub(crate) use arke_platform::{disc, error, menu_handler, paths, shell_new, types};
-#[cfg(not(windows))]
-mod unported;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
+#[cfg(not(windows))]
+mod unported;
 #[cfg(windows)]
 pub(crate) mod windows;
 

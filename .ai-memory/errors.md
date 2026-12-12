@@ -61,3 +61,11 @@ dont le parent listé est déjà sur le même `source`.
 `libxkbcommon-x11` (runtime) est installé mais pas `libxkbcommon-x11-devel`, qui fournit la symlink
 `.so`. **Résolu sur cette machine** : `sudo dnf install libxkbcommon-x11-devel` ; le build passe
 ensuite sans variable d'environnement.
+
+## `cargo deny` : p521 0.14.0 rétrogradé ou « too new »
+
+RUSTSEC-2026-0662 concerne `p521` 0.14.0 (via `russh`). La correction est 0.14.1, mais
+`.cargo/config.toml` refuse les versions publiées depuis moins de 7 jours : forcer la montée avec
+`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p p521 --precise 0.14.1`.
+Faire de même pour un `serde_derive` rétrogradé (yanked) : `cargo update -p serde`.
+

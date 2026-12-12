@@ -14,8 +14,8 @@ use arke_platform::linux::fsops::{copy_item, move_item, remove};
 use crate::platform::error::PlatformError;
 use crate::platform::linux::sys;
 use crate::platform::types::{
-    ClipboardFiles, FileDetails, FileOp, Found, ItemFailure, OpOutcome, OpProgress, Placed, PutBack,
-    RecycledItem, SettledOp, Undo, VolumeInfo,
+    ClipboardFiles, FileDetails, FileOp, Found, ItemFailure, OpOutcome, OpProgress, Placed,
+    PutBack, RecycledItem, SettledOp, Undo, VolumeInfo,
 };
 use crate::shell::{KnownFolder, Permissions, Place, PlaceKind, Shell, ShellError, WindowRef};
 
@@ -108,7 +108,9 @@ impl Shell for LinuxShell {
             ("foot", Some("--working-directory")),
             ("xfce4-terminal", Some("--working-directory")),
         ];
-        let custom = std::env::var("TERMINAL").ok().filter(|t| !t.trim().is_empty());
+        let custom = std::env::var("TERMINAL")
+            .ok()
+            .filter(|t| !t.trim().is_empty());
         for (program, folder_option) in TERMINALS {
             let wanted = custom.as_deref().map_or(true, |t| t == *program);
             if !wanted || !which(program) {
@@ -176,7 +178,10 @@ impl Shell for LinuxShell {
         op: &FileOp,
         _owner: Option<WindowRef>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        self.run(&SettledOp::unchecked(op.clone()), &Arc::new(OpProgress::default()))
+        self.run(
+            &SettledOp::unchecked(op.clone()),
+            &Arc::new(OpProgress::default()),
+        )
     }
 
     /// Runs with the app's own progress sink, so its progress center draws the work.
@@ -463,8 +468,12 @@ impl LinuxShell {
                         continue;
                     };
                     let found = found_at(&target);
-                    if !SettledOp::may_write(&op.replaced, Some(&placed.source), &target, found.as_ref())
-                    {
+                    if !SettledOp::may_write(
+                        &op.replaced,
+                        Some(&placed.source),
+                        &target,
+                        found.as_ref(),
+                    ) {
                         failed.push(ItemFailure::new(
                             placed.source.clone(),
                             FailReason::NameTaken,
@@ -545,22 +554,20 @@ impl LinuxShell {
                     }
                 }
             }
-            FileOp::Rename { path, new_name } => {
-                match rename_into(path, new_name) {
-                    Ok(now) => {
-                        progress.done.fetch_add(1, Ordering::Relaxed);
-                        undo.push(PutBack {
-                            now: now.to_string_lossy().into_owned(),
-                            parent: path.parent().map_or_else(PathBuf::new, Path::to_path_buf),
-                            name: path
-                                .file_name()
-                                .map(|n| n.to_string_lossy().into_owned())
-                                .unwrap_or_default(),
-                        });
-                    }
-                    Err(err) => failed.push(io_failure(path.clone(), &err)),
+            FileOp::Rename { path, new_name } => match rename_into(path, new_name) {
+                Ok(now) => {
+                    progress.done.fetch_add(1, Ordering::Relaxed);
+                    undo.push(PutBack {
+                        now: now.to_string_lossy().into_owned(),
+                        parent: path.parent().map_or_else(PathBuf::new, Path::to_path_buf),
+                        name: path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                    });
                 }
-            }
+                Err(err) => failed.push(io_failure(path.clone(), &err)),
+            },
             FileOp::RenameMany { items } => {
                 for (path, new_name) in items {
                     if progress.cancel.load(Ordering::Relaxed) {
@@ -673,7 +680,10 @@ fn found_at(path: &Path) -> Option<Found> {
 
 /// Renames `path` to `new_name` beside it, returning where it is now.
 fn rename_into(path: &Path, new_name: &str) -> std::io::Result<PathBuf> {
-    let target = path.parent().unwrap_or_else(|| Path::new("")).join(new_name);
+    let target = path
+        .parent()
+        .unwrap_or_else(|| Path::new(""))
+        .join(new_name);
     std::fs::rename(path, &target)?;
     Ok(target)
 }
@@ -760,7 +770,10 @@ const fn draw_size(size: u32) -> u32 {
 /// `path` as a `file://` URI, which is what the desktop interfaces take.
 fn uri_of(path: &Path) -> Option<String> {
     let text = path.to_str()?;
-    Some(format!("file://{}", text.replace('%', "%25").replace(' ', "%20")))
+    Some(format!(
+        "file://{}",
+        text.replace('%', "%25").replace(' ', "%20")
+    ))
 }
 
 /// The name shown for the home folder: the account's, as Explorer shows it.
@@ -819,7 +832,13 @@ fn expand(input: &str) -> String {
         let braced = rest.starts_with("${");
         let start = if braced { 2 } else { 1 };
         let end = rest[start..]
-            .find(|c: char| if braced { c == '}' } else { !c.is_alphanumeric() && c != '_' })
+            .find(|c: char| {
+                if braced {
+                    c == '}'
+                } else {
+                    !c.is_alphanumeric() && c != '_'
+                }
+            })
             .map_or(rest.len(), |offset| start + offset);
         let name = &rest[start..end];
         let after = if braced { end + 1 } else { end };
@@ -847,12 +866,18 @@ mod tests {
     fn expands_home_and_variables() {
         let home = crate::platform::paths::home_dir().expect("a home folder");
         assert_eq!(expand("~"), home.to_string_lossy());
-        assert_eq!(expand("~/Documents"), format!("{}/Documents", home.to_string_lossy()));
+        assert_eq!(
+            expand("~/Documents"),
+            format!("{}/Documents", home.to_string_lossy())
+        );
         // SAFETY: single-threaded test using a variable of its own.
         unsafe { std::env::set_var("ARKE_TEST_DIR", "/tmp/x") };
         assert_eq!(expand("$ARKE_TEST_DIR/a"), "/tmp/x/a");
         assert_eq!(expand("${ARKE_TEST_DIR}/a"), "/tmp/x/a");
-        assert_eq!(expand("~/a $NOT_SET_HERE"), format!("{}/a $NOT_SET_HERE", home.to_string_lossy()));
+        assert_eq!(
+            expand("~/a $NOT_SET_HERE"),
+            format!("{}/a $NOT_SET_HERE", home.to_string_lossy())
+        );
     }
 
     #[test]
@@ -866,10 +891,8 @@ mod tests {
             sources: vec![from.path().join("a.txt"), from.path().join("sub")],
             dest: to.path().to_path_buf(),
         };
-        let (result, undo) = LinuxShell.run(
-            &SettledOp::unchecked(op),
-            &Arc::new(OpProgress::default()),
-        );
+        let (result, undo) =
+            LinuxShell.run(&SettledOp::unchecked(op), &Arc::new(OpProgress::default()));
         result.expect("copied");
         assert_eq!(
             std::fs::read(to.path().join("a.txt")).expect("read"),
@@ -895,10 +918,8 @@ mod tests {
             sources: vec![from.path().join("a.txt")],
             dest: to.path().to_path_buf(),
         };
-        let (result, _) = LinuxShell.run(
-            &SettledOp::unchecked(op),
-            &Arc::new(OpProgress::default()),
-        );
+        let (result, _) =
+            LinuxShell.run(&SettledOp::unchecked(op), &Arc::new(OpProgress::default()));
         assert!(result.is_err(), "a taken name must be reported");
         assert_eq!(
             std::fs::read(to.path().join("a.txt")).expect("read"),
@@ -917,10 +938,8 @@ mod tests {
             sources: vec![source.clone()],
             dest: to.path().to_path_buf(),
         };
-        let (result, undo) = LinuxShell.run(
-            &SettledOp::unchecked(op),
-            &Arc::new(OpProgress::default()),
-        );
+        let (result, undo) =
+            LinuxShell.run(&SettledOp::unchecked(op), &Arc::new(OpProgress::default()));
         result.expect("moved");
         assert!(!source.exists());
         assert!(to.path().join("a.txt").exists());
@@ -939,7 +958,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let first = dir.path().join("report.txt");
         std::fs::write(&first, b"x").expect("write");
-        assert_eq!(next_copy_name(dir.path(), "report.txt"), dir.path().join("report - Copy.txt"));
+        assert_eq!(
+            next_copy_name(dir.path(), "report.txt"),
+            dir.path().join("report - Copy.txt")
+        );
         std::fs::write(dir.path().join("report - Copy.txt"), b"x").expect("write");
         assert_eq!(
             next_copy_name(dir.path(), "report.txt"),

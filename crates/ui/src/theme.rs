@@ -63,9 +63,7 @@ pub fn default_ui_font() -> gpui::SharedString {
 
 /// UI font.
 pub(crate) fn ui_font() -> gpui::SharedString {
-    FONT.read()
-        .clone()
-        .unwrap_or_else(|| default_ui_font())
+    FONT.read().clone().unwrap_or_else(|| default_ui_font())
 }
 
 /// Sets the UI font (empty string means default). Returns whether it changed.

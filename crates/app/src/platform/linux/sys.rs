@@ -124,12 +124,7 @@ pub(crate) fn memory_use() -> Option<(u64, u64, u64, u64)> {
             .and_then(|value| value.parse::<u64>().ok())
             .map(|value| value * 1024)
     };
-    Some((
-        kb("VmData:")?,
-        kb("VmPeak:")?,
-        kb("VmRSS:")?,
-        kb("VmHWM:")?,
-    ))
+    Some((kb("VmData:")?, kb("VmPeak:")?, kb("VmRSS:")?, kb("VmHWM:")?))
 }
 
 // ─── Drives coming and going
@@ -169,7 +164,6 @@ fn mount_table() -> String {
         .join("\n")
 }
 
-
 // ─── Single instance: one Unix socket, one JSON message per connection
 //
 // The Windows build passes these requests over a named pipe in NUL-separated UTF-16 fields. A
@@ -177,9 +171,9 @@ fn mount_table() -> String {
 // a log, and no shared encoder to keep in step with the Windows one.
 
 use std::io::{Read as _, Write as _};
-use std::time::Duration;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Duration;
 use std::time::Instant;
 
 use crate::instance::{Asked, Quit, Reply, Request, SendOutcome};

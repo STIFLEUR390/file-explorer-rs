@@ -19,21 +19,8 @@ pub struct Mount {
 
 /// File systems holding real files on a local device.
 const LOCAL_FS: &[&str] = &[
-    "ext2",
-    "ext3",
-    "ext4",
-    "btrfs",
-    "xfs",
-    "f2fs",
-    "bcachefs",
-    "vfat",
-    "exfat",
-    "ntfs",
-    "ntfs3",
-    "zfs",
-    "hfsplus",
-    "udf",
-    "iso9660",
+    "ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "bcachefs", "vfat", "exfat", "ntfs", "ntfs3",
+    "zfs", "hfsplus", "udf", "iso9660",
 ];
 
 /// File systems whose files live on another machine.
@@ -91,11 +78,7 @@ fn parse_line(line: &str) -> Option<Mount> {
     let source = unescape(fields.next()?);
     let target = PathBuf::from(unescape(fields.next()?));
     let fs = fields.next()?.to_owned();
-    (!source.is_empty() && !target.as_os_str().is_empty()).then_some(Mount {
-        source,
-        target,
-        fs,
-    })
+    (!source.is_empty() && !target.as_os_str().is_empty()).then_some(Mount { source, target, fs })
 }
 
 /// `/proc/self/mounts` writes a space, a tab, a newline and a backslash as `\040`, `\011`,

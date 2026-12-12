@@ -61,9 +61,7 @@ fn globs() -> &'static HashMap<String, String> {
                     }
                 }
             }
-            if !weighted
-                && let Ok(text) = std::fs::read_to_string(dir.join("globs"))
-            {
+            if !weighted && let Ok(text) = std::fs::read_to_string(dir.join("globs")) {
                 for line in text.lines() {
                     if let Some((mime, glob)) = line.split_once(':') {
                         claim(&mut best, mime, glob, 50);
@@ -89,9 +87,7 @@ fn claim(best: &mut HashMap<String, (u32, String)>, mime: &str, glob: &str, weig
     let extension = extension.to_ascii_lowercase();
     // Strictly heavier: at equal weight the first claim (the database's own order) stands, not
     // the last file read.
-    let heavier = best
-        .get(&extension)
-        .is_none_or(|(seen, _)| weight > *seen);
+    let heavier = best.get(&extension).is_none_or(|(seen, _)| weight > *seen);
     if heavier {
         best.insert(extension, (weight, mime.to_owned()));
     }
@@ -190,7 +186,12 @@ fn data_dirs() -> Vec<PathBuf> {
     let dirs = std::env::var_os("XDG_DATA_DIRS")
         .map(|dirs| std::env::split_paths(&dirs).collect::<Vec<_>>())
         .filter(|dirs| !dirs.is_empty())
-        .unwrap_or_else(|| vec![PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
+        .unwrap_or_else(|| {
+            vec![
+                PathBuf::from("/usr/local/share"),
+                PathBuf::from("/usr/share"),
+            ]
+        });
     dirs
 }
 

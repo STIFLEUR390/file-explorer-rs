@@ -15,7 +15,6 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 use crate::platform::error::PlatformError;
@@ -33,9 +32,6 @@ const READ_TIMEOUT: Duration = Duration::from_millis(400);
 /// Our own clipboard writes, so the app can tell its paste from another program's files: the
 /// desktop gives no number to compare (Windows' sequence number has no equivalent here).
 static SEQUENCE: AtomicU32 = AtomicU32::new(1);
-
-/// What the last read found; `None` when it held no file list (or was never read).
-static CACHED: RwLock<Option<ClipboardFiles>> = RwLock::new(None);
 
 /// Whether the last read (or our own write) left files on the clipboard. Safe from any thread and
 /// between frames: no program runs for it.
@@ -67,7 +63,6 @@ pub(crate) fn set_files(files: &ClipboardFiles) -> Result<u32, ShellError> {
         body.push('\n');
     }
     write_selection(GNOME, &body)?;
-    *CACHED.write().unwrap_or_else(|e| e.into_inner()) = Some(files.clone());
     HAS_FILES.store(true, Ordering::Relaxed);
     SEQUENCE.fetch_add(1, Ordering::Relaxed);
     Ok(sequence())
@@ -77,7 +72,6 @@ pub(crate) fn set_files(files: &ClipboardFiles) -> Result<u32, ShellError> {
 pub(crate) fn set_text(text: &str) -> Result<(), ShellError> {
     write_selection("text/plain;charset=utf-8", text)?;
     if text.is_empty() {
-        *CACHED.write().unwrap_or_else(|e| e.into_inner()) = None;
         HAS_FILES.store(false, Ordering::Relaxed);
     }
     SEQUENCE.fetch_add(1, Ordering::Relaxed);
@@ -89,9 +83,6 @@ pub(crate) fn set_text(text: &str) -> Result<(), ShellError> {
 pub(crate) fn files() -> Option<(ClipboardFiles, u32)> {
     let body = read_selection(GNOME).or_else(|| read_selection(URI_LIST));
     let parsed = body.and_then(|body| parse(&body));
-    let mut cache = CACHED.write().unwrap_or_else(|e| e.into_inner());
-    *cache = parsed.clone();
-    drop(cache);
     HAS_FILES.store(parsed.is_some(), Ordering::Relaxed);
     parsed.map(|files| (files, sequence()))
 }
@@ -230,7 +221,10 @@ mod tests {
     #[test]
     fn uris_round_trip() {
         assert_eq!(encode("/a b/c.txt"), "/a%20b/c.txt");
-        assert_eq!(decode_uri("file:///a%20b/c.txt"), Some(PathBuf::from("/a b/c.txt")));
+        assert_eq!(
+            decode_uri("file:///a%20b/c.txt"),
+            Some(PathBuf::from("/a b/c.txt"))
+        );
         assert_eq!(decode_uri("file://localhost/x"), Some(PathBuf::from("/x")));
         assert_eq!(decode_uri("https://example.com/x"), None);
     }
@@ -238,7 +232,10 @@ mod tests {
     #[test]
     fn a_copied_list_is_read() {
         let files = parse("copy\nfile:///a%20b\nfile:///c\n").expect("files");
-        assert_eq!(files.paths, vec![PathBuf::from("/a b"), PathBuf::from("/c")]);
+        assert_eq!(
+            files.paths,
+            vec![PathBuf::from("/a b"), PathBuf::from("/c")]
+        );
         assert!(!files.cut);
         assert!(parse("cut\n").is_none(), "no paths is no file list");
         assert!(parse("").is_none());

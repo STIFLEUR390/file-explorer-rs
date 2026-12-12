@@ -38,8 +38,7 @@ pub(crate) use crate::platform::sys::{
 /// `arke.exe --new-window [path]`: a window of its own even in single window mode.
 pub(crate) const NEW_WINDOW_ARG: &str = "--new-window";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OpenRequest {
     pub(crate) path: Option<PathBuf>,
     pub(crate) bench: Option<BenchMode>,

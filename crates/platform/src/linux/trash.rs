@@ -168,7 +168,10 @@ mod tests {
             .expect("a record");
         assert!(record.starts_with("[Trash Info]"));
         assert!(record.contains("DeletionDate="));
-        assert!(record.contains(&kept.to_string_lossy().replace("/note", "")) || record.contains("Path=/"));
+        assert!(
+            record.contains(&kept.to_string_lossy().replace("/note", ""))
+                || record.contains("Path=/")
+        );
     }
 
     #[test]
