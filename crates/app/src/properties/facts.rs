@@ -127,7 +127,6 @@ impl Properties {
         let Some(loaded) = self.loaded.as_ref() else {
             return Vec::new();
         };
-        let shell = &self.services.shell;
         let mut out = Vec::new();
         let single = self.single();
         // Where: the shared folder of the items.
@@ -194,44 +193,52 @@ impl Properties {
             }
         }
         if let Some(row) = single {
-            let time = |t: Option<std::time::SystemTime>| t.map(|t| shell.format_time(t));
-            if let Some(photo) = loaded
-                .photo
-                .as_ref()
-                .and_then(|p| p.info.as_ref())
-                .and_then(|i| i.taken.clone())
-            {
-                out.push(InfoRow::time("props-taken", t!("props.taken"), photo));
-            }
-            if let Some(text) = time(row.entry.created) {
-                out.push(InfoRow::time("props-created", t!("col.created"), text));
-            }
-            if let Some(text) = time(row.entry.modified) {
-                out.push(InfoRow::time("props-modified", t!("col.modified"), text));
-            }
-            if let Some(text) = time(loaded.details.accessed) {
-                out.push(InfoRow::time("props-accessed", t!("props.accessed"), text));
-            }
-            // POSIX systems say who owns the item and what may be done with it; Windows has
-            // neither, and `permissions` answers `None` there.
-            if let Some(granted) = shell.permissions(&row.path) {
-                out.push(InfoRow::plain(
-                    "props-owner",
-                    t!("props.owner"),
-                    format!("{} ({})", granted.owner, granted.group),
-                ));
-                out.push(InfoRow::plain(
-                    "props-permissions",
-                    t!("props.permissions"),
-                    granted.mode,
-                ));
-            }
+            out.extend(self.time_rows(row, loaded));
         }
         if loaded.unreadable > 0 {
             out.push(InfoRow::plain(
                 "props-unreadable",
                 String::new(),
                 tn!("props.unreadable", loaded.unreadable).into_owned(),
+            ));
+        }
+        out
+    }
+
+    /// The Time card of one item, then who owns it and what may be done with it.
+    fn time_rows(&self, row: &Row, loaded: &super::Loaded) -> Vec<InfoRow> {
+        let shell = &self.services.shell;
+        let time = |t: Option<std::time::SystemTime>| t.map(|t| shell.format_time(t));
+        let mut out = Vec::new();
+        if let Some(photo) = loaded
+            .photo
+            .as_ref()
+            .and_then(|p| p.info.as_ref())
+            .and_then(|i| i.taken.clone())
+        {
+            out.push(InfoRow::time("props-taken", t!("props.taken"), photo));
+        }
+        if let Some(text) = time(row.entry.created) {
+            out.push(InfoRow::time("props-created", t!("col.created"), text));
+        }
+        if let Some(text) = time(row.entry.modified) {
+            out.push(InfoRow::time("props-modified", t!("col.modified"), text));
+        }
+        if let Some(text) = time(loaded.details.accessed) {
+            out.push(InfoRow::time("props-accessed", t!("props.accessed"), text));
+        }
+        // POSIX systems say who owns the item and what may be done with it; Windows has
+        // neither, and `permissions` answers `None` there.
+        if let Some(granted) = shell.permissions(&row.path) {
+            out.push(InfoRow::plain(
+                "props-owner",
+                t!("props.owner"),
+                format!("{} ({})", granted.owner, granted.group),
+            ));
+            out.push(InfoRow::plain(
+                "props-permissions",
+                t!("props.permissions"),
+                granted.mode,
             ));
         }
         out
