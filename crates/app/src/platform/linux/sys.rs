@@ -64,7 +64,9 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
 /// `secs` broken down into the local time zone: (year, month, day, hour, minute, offset seconds
 /// from UTC).
 pub(crate) fn local_broken_down(secs: i64) -> ((i32, u32, u32, u32, u32), i64) {
+    #[expect(trivial_numeric_casts, reason = "time_t is 32-bit on 32-bit targets")]
     let time = secs.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as libc::time_t;
+    // SAFETY: an all-zero `tm` is a valid value for `localtime_r` to overwrite.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     // SAFETY: `time` is a valid time_t and `tm` is a valid `tm` to write.
     if unsafe { libc::localtime_r(&raw const time, &raw mut tm) }.is_null() {
@@ -340,6 +342,16 @@ fn read_request(stream: &mut UnixStream) -> Option<Request> {
 /// Whether there is room to start background work: always, outside Windows' memory-pressure API.
 pub(crate) fn background_work_ok() -> bool {
     true
+}
+
+/// Tests: sets a file's access and modification times to `when`.
+#[cfg(test)]
+pub(crate) fn set_file_times(path: &Path, when: SystemTime) -> std::io::Result<()> {
+    let file = std::fs::File::options().write(true).open(path)?;
+    let times = std::fs::FileTimes::new()
+        .set_accessed(when)
+        .set_modified(when);
+    file.set_times(times)
 }
 
 #[cfg(test)]

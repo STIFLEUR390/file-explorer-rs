@@ -134,7 +134,8 @@ mod whats_new;
 mod window_place;
 mod workspace;
 
-#[cfg(test)]
+// The GPUI suite drives the Windows shell layer; the Linux unit tests live in their modules.
+#[cfg(all(test, windows))]
 mod tests;
 
 // UI string tables (locales/*.yml), from `texts.rs`; falls back to English. The folder named here
