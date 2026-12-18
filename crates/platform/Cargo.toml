@@ -13,7 +13,6 @@ doctest = false
 
 [dependencies]
 arke-core.workspace = true
-arke-remote.workspace = true
 flume.workspace = true
 image.workspace = true
 log.workspace = true
@@ -30,6 +29,7 @@ tempfile = { workspace = true, optional = true }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+arke-remote.workspace = true
 windows-core.workspace = true
 # Packaged apps' manifests, for which items their context menu commands are for (#278)
 quick-xml.workspace = true

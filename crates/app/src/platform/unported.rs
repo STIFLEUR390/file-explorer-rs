@@ -18,6 +18,7 @@ use crate::platform::types::OpProgress;
 pub(crate) mod shell;
 pub(crate) mod sys;
 
+#[cfg(not(target_os = "linux"))]
 pub(crate) use shell::SystemShell;
 
 /// The files a drop or the clipboard stands for that aren't on disk yet: never read here

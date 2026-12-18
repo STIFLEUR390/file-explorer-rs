@@ -398,6 +398,7 @@ fn rar_part(stem: &str) -> Option<RarPart> {
 }
 
 /// Byte range of the last run of ASCII digits in `stem` (at most 9 digits, so it fits a `u64`).
+#[cfg(any(windows, test))]
 fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
     let bytes = stem.as_bytes();
     let end = bytes.iter().rposition(u8::is_ascii_digit)? + 1;
@@ -411,6 +412,7 @@ fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
 /// Every volume of the RAR set starting at `first` (`x.part1.rar`, `x.part2.rar`... or the older
 /// `x.rar`, `x.r00`, `x.r01`...), in order and stopping at the first missing one. Just `first` for a
 /// single-volume archive.
+#[cfg(any(windows, test))]
 fn rar_volumes(first: &Path) -> Vec<PathBuf> {
     let mut out = vec![first.to_path_buf()];
     let Some(name) = first.file_name().and_then(|n| n.to_str()) else {

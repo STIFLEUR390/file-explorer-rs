@@ -170,12 +170,13 @@ pub fn is_pseudo(fs: &str) -> bool {
 pub fn space(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt as _;
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: an all-zero `statvfs` is a valid value for `statvfs` to overwrite.
     let mut info: libc::statvfs = unsafe { std::mem::zeroed() };
     // SAFETY: `path` is NUL-terminated and `info` is a valid `statvfs` to write.
     if unsafe { libc::statvfs(path.as_ptr(), &raw mut info) } != 0 {
         return None;
     }
-    let unit = u64::from(info.f_frsize);
+    let unit = info.f_frsize;
     Some((
         info.f_bavail.saturating_mul(unit),
         info.f_blocks.saturating_mul(unit),

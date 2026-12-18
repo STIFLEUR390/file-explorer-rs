@@ -443,7 +443,13 @@ fn arm_watcher(
 }
 
 #[cfg(not(windows))]
-struct DirWatch(#[expect(dead_code)] notify::RecommendedWatcher);
+struct DirWatch(
+    #[expect(
+        dead_code,
+        reason = "kept alive so the watch lasts as long as the struct"
+    )]
+    notify::RecommendedWatcher,
+);
 
 #[cfg(not(windows))]
 impl crate::watches::Armed for DirWatch {

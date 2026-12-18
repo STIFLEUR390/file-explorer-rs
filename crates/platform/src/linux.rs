@@ -13,7 +13,9 @@ pub mod trash;
 /// `secs` since the epoch broken down into the local time zone, and the offset from UTC in
 /// seconds: (year, month, day, hour, minute, second).
 pub fn local_parts(secs: i64) -> ((i32, u32, u32, u32, u32, u32), i64) {
+    #[expect(trivial_numeric_casts, reason = "time_t is 32-bit on 32-bit targets")]
     let time = secs.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as libc::time_t;
+    // SAFETY: an all-zero `tm` is a valid value for `localtime_r` to overwrite.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     // SAFETY: `time` is a valid time_t and `tm` is a valid `tm` to write.
     if unsafe { libc::localtime_r(&raw const time, &raw mut tm) }.is_null() {

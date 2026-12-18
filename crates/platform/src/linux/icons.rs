@@ -15,17 +15,17 @@ use std::sync::OnceLock;
 /// The PNG bytes of the icon for `name`'s type, at the closest size to `size` (pixels).
 pub fn icon_png(name: &Path, size: u32) -> Option<Vec<u8>> {
     let mime = mime_of(name)?;
-    png_for_mime(&mime, size)
+    png_for_mime(mime, size)
 }
 
 /// The PNG bytes of `mime`'s icon at the closest size to `size`.
 pub fn png_for_mime(mime: &str, size: u32) -> Option<Vec<u8>> {
     let icon = mime.replace('/', "-");
     for theme in themes() {
-        if let Some(path) = find(&theme, &icon, size) {
-            if let Ok(bytes) = std::fs::read(&path) {
-                return Some(bytes);
-            }
+        if let Some(path) = find(&theme, &icon, size)
+            && let Ok(bytes) = std::fs::read(&path)
+        {
+            return Some(bytes);
         }
     }
     None
@@ -183,7 +183,7 @@ fn icon_dirs() -> Vec<PathBuf> {
 
 /// `$XDG_DATA_DIRS`, with the specification's default.
 fn data_dirs() -> Vec<PathBuf> {
-    let dirs = std::env::var_os("XDG_DATA_DIRS")
+    std::env::var_os("XDG_DATA_DIRS")
         .map(|dirs| std::env::split_paths(&dirs).collect::<Vec<_>>())
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| {
@@ -191,8 +191,7 @@ fn data_dirs() -> Vec<PathBuf> {
                 PathBuf::from("/usr/local/share"),
                 PathBuf::from("/usr/share"),
             ]
-        });
-    dirs
+        })
 }
 
 #[cfg(test)]

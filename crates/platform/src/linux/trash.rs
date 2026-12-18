@@ -6,6 +6,7 @@
 //! desktop's own trash viewer (Nautilus, Dolphin) reads exactly that, so Arke's deletions show up
 //! there and can be restored from either program.
 
+use std::fmt::Write as _;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
@@ -98,7 +99,7 @@ fn percent_encode(text: &str) -> String {
             }
             other => {
                 out.push('%');
-                out.push_str(&format!("{other:02X}"));
+                let _ = write!(out, "{other:02X}");
             }
         }
     }
@@ -316,8 +317,7 @@ pub(crate) fn list_in(trash: &Path) -> Vec<TrashEntry> {
         // name is the fallback.
         let name = original
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or(name);
+            .map_or(name, |name| name.to_string_lossy().into_owned());
         let now = files.join(&name);
         let meta = std::fs::symlink_metadata(&now).ok();
         let is_dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
@@ -360,12 +360,10 @@ pub fn purge(now: &Path) -> Result<()> {
 fn record_of(now: &Path) -> PathBuf {
     let name = now
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|name| name.to_string_lossy().into_owned());
     now.parent()
         .and_then(Path::parent)
-        .map(|trash| trash.join("info").join(format!("{name}.trashinfo")))
-        .unwrap_or_default()
+        .map_or_default(|trash| trash.join("info").join(format!("{name}.trashinfo")))
 }
 
 /// Bytes a file or a folder takes.
@@ -394,6 +392,7 @@ fn parse_date(text: &str) -> Option<std::time::SystemTime> {
     let hour: i32 = parts.next().unwrap_or("0").parse().ok()?;
     let minute: i32 = parts.next().unwrap_or("0").parse().ok()?;
     let second: i32 = parts.next().unwrap_or("0").parse().ok()?;
+    // SAFETY: an all-zero `tm` is a valid value; every field `mktime` reads is set below.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     tm.tm_year = year - 1900;
     tm.tm_mon = month - 1;

@@ -270,6 +270,7 @@ async fn rsa_hashes(handle: &Handle<Client>) -> &'static [Option<HashAlg>] {
 }
 
 /// Most keys tried from an agent (servers drop the connection after a few failures).
+#[cfg(windows)]
 const AGENT_MAX_KEYS: usize = 5;
 
 /// Tries the keys of a running SSH agent: Windows' OpenSSH agent, then Pageant.
@@ -291,6 +292,10 @@ async fn agent_sign_in(handle: &mut Handle<Client>, user: &str) -> bool {
 }
 
 #[cfg(not(windows))]
+#[expect(
+    clippy::unused_async,
+    reason = "kept async so the call site is the same on Windows"
+)]
 async fn agent_sign_in(_: &mut Handle<Client>, _: &str) -> bool {
     false
 }

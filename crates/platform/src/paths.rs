@@ -150,6 +150,7 @@ pub fn updates_dir() -> Option<PathBuf> {
 }
 
 /// `%LOCALAPPDATA%\Arke\bin-usage`: the recycle bin usage records.
+#[cfg(any(windows, test))]
 pub(crate) fn bin_usage_dir() -> Option<PathBuf> {
     local_file("bin-usage")
 }
