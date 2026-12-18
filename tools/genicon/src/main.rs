@@ -10,6 +10,8 @@
 //! - `crates/app/assets/brand/arke-96.png`: the About page mark (48 px at 2x)
 //! - `installer/wizard-*.bmp`: the installer's images (`installer/arke.iss`) at 100%-200% scaling,
 //!   32-bit with transparency so the wizard's light and dark backgrounds show through
+//! - `packaging/linux/hicolor/<size>x<size>/apps/arke.png`: the freedesktop icon set (also the
+//!   source for the `.deb` and Flatpak packages)
 //!
 //! The outputs are committed; rerun only after changing the SVGs.
 
@@ -27,6 +29,8 @@ use resvg::{tiny_skia, usvg};
 const ICO_SIZES: [u32; 10] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 /// Below this size the small variant is used.
 const SMALL_MAX: u32 = 40;
+/// Sizes in the freedesktop hicolor theme used by the Linux packages.
+const LINUX_ICON_SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 
 fn render(tree: &usvg::Tree, size: u32) -> tiny_skia::Pixmap {
     let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("pixmap");
@@ -93,7 +97,21 @@ fn main() {
         image.write_png(file).expect("write PNG");
     }
     installer_images(&tree);
+    linux_icons(&tree, &small);
     println!("generated {}", root.display());
+}
+
+/// The hicolor PNGs the Linux desktop entry and packages install.
+fn linux_icons(tree: &usvg::Tree, small: &usvg::Tree) {
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/linux/hicolor");
+    for size in LINUX_ICON_SIZES {
+        let dir = out.join(format!("{size}x{size}")).join("apps");
+        std::fs::create_dir_all(&dir).expect("create hicolor/");
+        let pixmap = render(if size <= SMALL_MAX { small } else { tree }, size);
+        let image = ico::IconImage::from_rgba_data(size, size, straight_rgba(&pixmap));
+        let file = std::fs::File::create(dir.join("arke.png")).expect("write PNG");
+        image.write_png(file).expect("write PNG");
+    }
 }
 
 /// Inno Setup's scaling steps; its images come in one file per step.

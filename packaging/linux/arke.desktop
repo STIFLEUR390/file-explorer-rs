@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Arke
+GenericName=File Manager
+Comment=GPU-rendered file explorer
+Exec=arke %U
+Icon=arke
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;x-scheme-handler/file;
+StartupNotify=true
+StartupWMClass=arke
