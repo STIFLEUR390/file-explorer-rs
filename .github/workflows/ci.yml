@@ -128,11 +128,10 @@ jobs:
         if: always()
         run: sccache --show-stats
 
-  # These crates keep their Windows code behind `#[cfg(windows)]`, so they must still build on
-  # Linux: Windows-only code slipping into shared code turns this red long before a Linux or
-  # macOS port would trip over it (docs/architecture.md). The app is checked too: its platform
-  # layer has stand-ins on other systems (platform/unported.rs), and `ARKE_UNPORTED` lets its
-  # build script past the Windows-only stop. Not checked: arke-indexd (NTFS only).
+  # Linux build: the portable crates, the app binary, its unit tests that need no desktop, and
+  # no Windows symbols in the linked binary. Windows-only code slipping into shared code turns
+  # this red long before a macOS port would trip over it (docs/architecture.md). Not built:
+  # arke-indexd (NTFS only).
   portable:
     name: portable crates (linux)
     needs: changes
@@ -157,9 +156,17 @@ jobs:
           cargo check --locked -p arke-core -p arke-formats -p arke-notes -p arke-remote
           -p arke-platform -p arke-ui
       - name: check the app
-        env:
-          ARKE_UNPORTED: "1"
         run: cargo check --locked -p arke-app
+      - name: Linux platform tests
+        run: "cargo test --locked -p arke-platform linux::"
+      - name: build the app
+        run: cargo build --locked -p arke-app --bin arke
+      - name: no Windows symbols in the Linux binary
+        run: |
+          if nm -C target/debug/arke | grep -E 'windows_core::|windows::Win32::|gpui_windows::'; then
+            echo "Windows symbols linked into the Linux binary" >&2
+            exit 1
+          fi
 
   # The `#[ignore]` tests don't run in `test`. These do: the fast Recycle Bin writes the
   # undocumented `$I` records itself, so a Windows update that changes them must turn this red.
